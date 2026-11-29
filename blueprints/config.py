@@ -6,7 +6,7 @@ MAX_FILE_SIZE_MB = 100
 COMFYUI_URL = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
 OLLAMA_TIMEOUT = None
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-ZIM_READER_URL = os.environ.get("ZIM_READER_URL", "http://127.0.0.1:5000").rstrip("/")
+ZIM_READER_URL = os.environ.get("ZIM_READER_URL", "http://127.0.0.1:2015").rstrip("/")
 
 def get_db_path(): return get_profile_path("chat_history.db")
 def get_upload_folder(): return get_profile_path("uploads")
