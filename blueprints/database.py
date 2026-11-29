@@ -1,8 +1,26 @@
+import json
 import sqlite3
-from blueprints.config import DB_NAME
+from blueprints.config import get_db_path, ZIM_READER_URL
+
+DEFAULT_CHAT_OPTIONS = {
+    "webSearch": False,
+    "archiveSearch": False,
+    "useKnowledgeBase": False,
+    "useContext": False,
+    "autoLearn": False,
+    "unlimitedToken": False,
+    "bypassEnhancing": False,
+}
+
+
+def connect_db():
+    conn = sqlite3.connect(get_db_path(), timeout=30)
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
 
 def init_db():
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     c = conn.cursor()
     c.execute('''CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, created_at TIMESTAMP, is_pinned INTEGER DEFAULT 0)''')
     c.execute('''CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, role TEXT, content TEXT, timestamp TIMESTAMP, FOREIGN KEY(chat_id) REFERENCES chats(id))''')
@@ -10,7 +28,7 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS rss_feeds (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE, added_at TIMESTAMP)''')
     c.execute('''CREATE TABLE IF NOT EXISTS processed_rss_links (link TEXT PRIMARY KEY)''')
     c.execute('''CREATE TABLE IF NOT EXISTS rss_archive (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, link TEXT, summary TEXT, source TEXT, added_at TIMESTAMP)''')
-    
+
     default_settings = {
         "workspace_path": "",
         "personal_context": "",
@@ -19,29 +37,59 @@ def init_db():
         "timeout_enabled": "false",
         "timeout_sec": "300",
         "default_model": "qwen3.8:27b",
-        "reasoning_model": "qwq:32b",
-        "coder_model": "qwen2.5-coder:32b",
-        "coder_reasoning_model": "qwq:32b",
-        "title_model": "llama3.2:3b",
-        "model_unload_timeout": "5"
+        "model_unload_timeout": "5",
+        "archive_reader_url": ZIM_READER_URL,
+        "chat_options": json.dumps(DEFAULT_CHAT_OPTIONS),
     }
     for k, v in default_settings.items():
         c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))
-        
+
     conn.commit()
     conn.close()
 
+
 def get_setting(key):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     c = conn.cursor()
     c.execute("SELECT value FROM settings WHERE key = ?", (key,))
     res = c.fetchone()
     conn.close()
-    return res[0] if res else ""
+    if res:
+        return res[0]
+    if key == "archive_reader_url":
+        return ZIM_READER_URL
+    return ""
+
 
 def set_setting(key, value):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     c = conn.cursor()
     c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
     conn.commit()
     conn.close()
+
+
+def get_chat_options():
+    raw_value = get_setting("chat_options")
+    try:
+        stored = json.loads(raw_value) if raw_value else {}
+    except (TypeError, ValueError):
+        stored = {}
+
+    options = dict(DEFAULT_CHAT_OPTIONS)
+    if isinstance(stored, dict):
+        for key in options:
+            if key in stored:
+                options[key] = stored[key] is True or str(stored[key]).lower() == "true"
+    return options
+
+
+def set_chat_options(values):
+    options = get_chat_options()
+    if isinstance(values, dict):
+        for key in options:
+            if key in values:
+                value = values[key]
+                options[key] = value is True or str(value).lower() == "true"
+    set_setting("chat_options", json.dumps(options, ensure_ascii=False))
+    return options

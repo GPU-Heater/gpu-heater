@@ -3,10 +3,10 @@ async function toggleWakeLock() {
     if (toggle.checked) {
         try {
             wakeLock = await navigator.wakeLock.request('screen');
-            showToast("Wake-Lock Active: Screen will not down.", "success");
+            showToast(t('wakelock_active'), 'success');
             document.addEventListener('visibilitychange', handleVisibilityChange);
         } catch (err) {
-            showToast("Your Browser does not supports Wake-Lock.", "warning");
+            showToast(t('wakelock_unsupported'), 'warning');
             toggle.checked = false;
         }
     } else {
@@ -14,7 +14,7 @@ async function toggleWakeLock() {
             wakeLock.release();
             wakeLock = null;
             document.removeEventListener('visibilitychange', handleVisibilityChange);
-            showToast("Wake-Lock Closed.", "warning");
+            showToast(t('wakelock_closed'), 'warning');
         }
     }
 }
@@ -52,11 +52,11 @@ function toggleDropdown(id) {
 }
 
 function autoResize(textarea) {
+    const maxHeight = 200;
     textarea.style.height = 'auto';
-    textarea.style.height = textarea.scrollHeight + 'px';
-    if(textarea.value === '') {
-        textarea.style.height = '44px';
-    }
+    const contentHeight = textarea.scrollHeight;
+    textarea.style.height = Math.max(44, Math.min(contentHeight, maxHeight)) + 'px';
+    textarea.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden';
 }
 
 async function initApp() {
@@ -98,7 +98,9 @@ async function initApp() {
         });
     }
     
-    loadChats();
+    await loadProfiles();
+    await loadChatOptions();
+    await loadChats();
     updateActionOptions('text');
     
     const tx = document.getElementById("promptInput");
@@ -142,6 +144,10 @@ function applyTranslations() {
     document.querySelectorAll('[data-i18n-title]').forEach(el => {
         const key = el.getAttribute('data-i18n-title');
         el.title = t(key);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+        const key = el.getAttribute('data-i18n-aria-label');
+        el.setAttribute('aria-label', t(key));
     });
 }
 
@@ -214,7 +220,6 @@ function updateActionOptions(fileType) {
             { value: 'to pdf', label: t('opt_pdf') },
             { value: 'to image', label: t('opt_image') },
             { value: 'to video', label: t('opt_video') },
-            { value: 'to music', label: t('opt_music') },
             { value: 'to audio', label: t('opt_audio') }
         ];
     } else if (fileType === 'image') {
@@ -258,7 +263,7 @@ document.getElementById('processAction').addEventListener('change', function() {
     }
     const bypassRow = document.getElementById('bypassEnhanceRow');
     const bypassToggle = document.getElementById('bypassEnhanceToggle');
-    if (['to music', 'to ref video', 'to ref image', 'analyze', 'to pdf'].includes(this.value)) {
+    if (['to ref video', 'to ref image', 'analyze', 'to pdf'].includes(this.value)) {
         if (bypassRow) bypassRow.style.display = 'none';
         if (bypassToggle) bypassToggle.checked = false;
     } else {
@@ -388,45 +393,4 @@ function removeAttachment() {
     uploadedImageWidth = 0;
     uploadedImageHeight = 0;
     document.getElementById('processAction').dispatchEvent(new Event('change'));
-}
-
-function toggleCoderMode() {
-    const isCoder = document.getElementById('coderToggle').checked;
-    const processSelect = document.getElementById('processAction');
-    const fileInput = document.getElementById('fileUpload');
-    const workspacePanel = document.getElementById('coderWorkspacePanel');
-    const opDiv = document.getElementById('outpaintOptions');
-    
-    if (isCoder) {
-        processSelect.value = 'analyze'; 
-        processSelect.disabled = true;
-        processSelect.style.opacity = '0.5';
-        fileInput.multiple = true; 
-        workspacePanel.style.display = 'flex';
-        if(opDiv) opDiv.style.display = 'none';
-    } else {
-        processSelect.disabled = false;
-        processSelect.style.opacity = '1';
-        fileInput.multiple = false;
-        workspacePanel.style.display = 'none';
-    }
-}
-
-async function setWorkspace(actionType) {
-    const path = document.getElementById('workspacePath').value;
-    if(!path) { showToast(t('toast_enter_path'), "warning"); return; }
-    const endpoint = actionType === 'create' ? '/api/coder/create' : '/api/coder/inspect';
-    try {
-        const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ path: path })
-        });
-        const data = await res.json();
-        if(data.success) {
-            showToast(data.message, "success");
-        } else {
-            showToast(data.error || "Error", "warning");
-        }
-    } catch(e) { showToast(t('toast_conn_error'), "warning"); }
 }

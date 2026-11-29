@@ -91,9 +91,8 @@ echo %GREEN%1)%RESET% Video Models (34.9 GB)
 echo %GREEN%2)%RESET% Image Models (34.4 GB)
 echo %GREEN%3)%RESET% Outpaint Models (21.5 GB)
 echo %GREEN%4)%RESET% Audio Models (9.7 GB)
-echo %GREEN%5)%RESET% Music Model (9.3 GB)
-echo %GREEN%6)%RESET% 3D Model (6.9 GB)
-echo %CYAN%0)%RESET% All Models (116.7 GB)
+echo %GREEN%5)%RESET% 3D Model (6.9 GB)
+echo %CYAN%0)%RESET% All Models (107.4 GB)
 echo %YELLOW%b)%RESET% Back
 set /p dl_choice="Enter your choice: "
 
@@ -101,14 +100,12 @@ if "%dl_choice%"=="1" call :dl_video
 if "%dl_choice%"=="2" call :dl_image
 if "%dl_choice%"=="3" call :dl_outpaint
 if "%dl_choice%"=="4" call :dl_audio
-if "%dl_choice%"=="5" call :dl_music
-if "%dl_choice%"=="6" call :dl_3d
+if "%dl_choice%"=="5" call :dl_3d
 if "%dl_choice%"=="0" (
     call :dl_video
     call :dl_image
     call :dl_outpaint
     call :dl_audio
-    call :dl_music
     call :dl_3d
 )
 if /i "%dl_choice%"=="b" goto :configure_menu
@@ -124,8 +121,7 @@ echo %RED%1)%RESET% Delete Video Models
 echo %RED%2)%RESET% Delete Image Models
 echo %RED%3)%RESET% Delete Outpaint Models
 echo %RED%4)%RESET% Delete Audio Models
-echo %RED%5)%RESET% Delete Music Model
-echo %RED%6)%RESET% Delete 3D Model
+echo %RED%5)%RESET% Delete 3D Model
 echo %RED%0)%RESET% Delete All Models
 echo %YELLOW%b)%RESET% Back
 set /p del_choice="Enter your choice: "
@@ -159,10 +155,6 @@ if "%del_choice%"=="4" (
     echo %RED%Audio models deleted.%RESET%
 )
 if "%del_choice%"=="5" (
-    del /q "%BASE_MODELS_DIR%\checkpoints\ace_step_1.5_turbo_aio.safetensors" 2>nul
-    echo %RED%Music model deleted.%RESET%
-)
-if "%del_choice%"=="6" (
     del /q "%BASE_MODELS_DIR%\checkpoints\hunyuan_3d_v2.1.safetensors" 2>nul
     echo %RED%3D model deleted.%RESET%
 )
@@ -183,7 +175,6 @@ if "%del_choice%"=="0" (
     del /q "%BASE_MODELS_DIR%\loras\removal_timestep_alpha-2-1740.safetensors" 2>nul
     del /q "%BASE_MODELS_DIR%\text_encoders\t5gemma_b_b_ul2.safetensors" 2>nul
     del /q "%BASE_MODELS_DIR%\checkpoints\stable_audio_3_medium.safetensors" 2>nul
-    del /q "%BASE_MODELS_DIR%\checkpoints\ace_step_1.5_turbo_aio.safetensors" 2>nul
     del /q "%BASE_MODELS_DIR%\checkpoints\hunyuan_3d_v2.1.safetensors" 2>nul
     echo %RED%All models deleted.%RESET%
 )
@@ -196,7 +187,7 @@ echo %CYAN%^>^> Copying asset files...%RESET%
 if not exist "%WORKFLOWS_DEST_DIR%" mkdir "%WORKFLOWS_DEST_DIR%"
 if not exist "%INPUT_DEST_DIR%" mkdir "%INPUT_DEST_DIR%"
 
-set "workflow_files=3d_hunyuan3d-v2.1.json audio_ace_step_1_5_checkpoint.json audio_stable_audio_3_medium.json image_flux.1_fill_dev_OneReward.json image_qwen_Image_2512.json image_qwen_Image_2512_controlnet.json video_ltx2_i2v_distilled.json video_ltx2_t2v_distilled.json"
+set "workflow_files=3d_hunyuan3d-v2.1.json audio_stable_audio_3_medium.json image_flux.1_fill_dev_OneReward.json image_qwen_Image_2512.json image_qwen_Image_2512_controlnet.json video_ltx2_i2v_distilled.json video_ltx2_t2v_distilled.json"
 
 for %%F in (%workflow_files%) do (
     if exist "workflows-raw\%%F" (
@@ -223,11 +214,6 @@ goto :eof
 :dl_3d
 echo %CYAN%=== Downloading 3D Models (6.9 GB) ===%RESET%
 call :download "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors" "checkpoints" "hunyuan_3d_v2.1.safetensors"
-goto :eof
-
-:dl_music
-echo %CYAN%=== Downloading Music Models (9.3 GB) ===%RESET%
-call :download "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/checkpoints/ace_step_1.5_turbo_aio.safetensors" "checkpoints" "ace_step_1.5_turbo_aio.safetensors"
 goto :eof
 
 :dl_audio

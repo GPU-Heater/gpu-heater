@@ -159,7 +159,7 @@ input:checked + .slider:before { transform: translateX(14px); }
 #promptInput { 
     flex: 1; background: transparent; border: none; color: var(--text-main); 
     padding: 12px 10px; font-size: 15px; resize: none; outline: none; 
-    max-height: 200px; min-height: 44px; line-height: 1.5; overflow-y: hidden;
+    max-height: 200px; min-height: 44px; line-height: 1.5; overflow-y: hidden; overscroll-behavior: contain;
 }
 
 .input-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }

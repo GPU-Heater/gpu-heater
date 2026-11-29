@@ -31,11 +31,6 @@ dl_3d() {
     download "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors" "checkpoints" "hunyuan_3d_v2.1.safetensors"
 }
 
-dl_music() {
-    echo -e "${CYAN}=== Downloading Music Models (9.3 GB) ===${RESET}"
-    download "https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/checkpoints/ace_step_1.5_turbo_aio.safetensors" "checkpoints" "ace_step_1.5_turbo_aio.safetensors"
-}
-
 dl_audio() {
     echo -e "${CYAN}=== Downloading Audio Models (9.7 GB) ===${RESET}"
     download "https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors" "text_encoders" "t5gemma_b_b_ul2.safetensors"
@@ -76,7 +71,6 @@ copy_files() {
     if [ -d "./workflows-raw" ]; then
         local workflow_files=(
             "3d_hunyuan3d-v2.1.json" 
-            "audio_ace_step_1_5_checkpoint.json" 
             "audio_stable_audio_3_medium.json" 
             "image_flux.1_fill_dev_OneReward.json" 
             "image_qwen_Image_2512.json" 
@@ -107,8 +101,7 @@ delete_menu() {
         echo -e "${RED}2)${RESET} Delete Image Models"
         echo -e "${RED}3)${RESET} Delete Outpaint Models"
         echo -e "${RED}4)${RESET} Delete Audio Models"
-        echo -e "${RED}5)${RESET} Delete Music Model"
-        echo -e "${RED}6)${RESET} Delete 3D Model"
+        echo -e "${RED}5)${RESET} Delete 3D Model"
         echo -e "${RED}0)${RESET} Delete All Models"
         echo -e "${YELLOW}b)${RESET} Back"
         
@@ -144,10 +137,6 @@ delete_menu() {
                 echo -e "${RED}Audio models deleted.${RESET}"
                 ;;
             5)
-                rm -f "$BASE_MODELS_DIR/checkpoints/ace_step_1.5_turbo_aio.safetensors" 2>/dev/null
-                echo -e "${RED}Music model deleted.${RESET}"
-                ;;
-            6)
                 rm -f "$BASE_MODELS_DIR/checkpoints/hunyuan_3d_v2.1.safetensors" 2>/dev/null
                 echo -e "${RED}3D model deleted.${RESET}"
                 ;;
@@ -168,7 +157,6 @@ delete_menu() {
                 rm -f "$BASE_MODELS_DIR/loras/removal_timestep_alpha-2-1740.safetensors" 2>/dev/null
                 rm -f "$BASE_MODELS_DIR/text_encoders/t5gemma_b_b_ul2.safetensors" 2>/dev/null
                 rm -f "$BASE_MODELS_DIR/checkpoints/stable_audio_3_medium.safetensors" 2>/dev/null
-                rm -f "$BASE_MODELS_DIR/checkpoints/ace_step_1.5_turbo_aio.safetensors" 2>/dev/null
                 rm -f "$BASE_MODELS_DIR/checkpoints/hunyuan_3d_v2.1.safetensors" 2>/dev/null
                 echo -e "${RED}All models deleted.${RESET}"
                 ;;
@@ -188,9 +176,8 @@ download_menu() {
         echo -e "${GREEN}2)${RESET} Image Models (34.4 GB)"
         echo -e "${GREEN}3)${RESET} Outpaint Models (21.5 GB)"
         echo -e "${GREEN}4)${RESET} Audio Models (9.7 GB)"
-        echo -e "${GREEN}5)${RESET} Music Model (9.3 GB)"
-        echo -e "${GREEN}6)${RESET} 3D Model (6.9 GB)"
-        echo -e "${CYAN}0)${RESET} All Models (116.7 GB)"
+        echo -e "${GREEN}5)${RESET} 3D Model (6.9 GB)"
+        echo -e "${CYAN}0)${RESET} All Models (107.4 GB)"
         echo -e "${YELLOW}b)${RESET} Back"
         
         read -r -p "Enter your choice: " dl_choice
@@ -200,11 +187,10 @@ download_menu() {
             2) dl_image ;;
             3) dl_outpaint ;;
             4) dl_audio ;;
-            5) dl_music ;;
-            6) dl_3d ;;
+            5) dl_3d ;;
             0)
                 dl_video; dl_image; dl_outpaint
-                dl_audio; dl_music; dl_3d
+                dl_audio; dl_3d
                 ;;
             b|B) return ;;
         esac

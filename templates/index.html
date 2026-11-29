@@ -16,7 +16,7 @@
         </div>
         <div class="preloader-spinner"></div>
         <div class="preloader-title">GPU-Heater</div>
-        <div class="preloader-status" id="preloaderStatus">Loading...</div>
+        <div class="preloader-status" id="preloaderStatus" data-i18n="loading"></div>
         <div class="preloader-progress-track">
             <div class="preloader-progress-bar" id="preloaderProgressBar"></div>
         </div>
@@ -39,6 +39,9 @@
             
             <label data-i18n="personal_context"></label>
             <textarea id="personalContextInput" rows="3" data-i18n-placeholder="personal_context_placeholder"></textarea>
+
+            <label style="margin-top:14px;"><i class="fas fa-database"></i> <span data-i18n="archive_server_url"></span></label>
+            <input type="url" id="archiveReaderUrlInput" placeholder="http://127.0.0.1:5000" style="width:100%;">
             
             <label style="margin-top:20px;" data-i18n="ref_voice"></label>
             <div class="flex-row-gap">
@@ -52,41 +55,18 @@
             <hr style="border-color:var(--border); margin:15px 0;">
             <label><i class="fas fa-brain"></i> <span data-i18n="model_prefs_title">Model Preferences & VRAM</span></label>
             
-            <div style="display:flex; gap:10px; margin-bottom:10px; font-size: 13px;">
+            <div style="display:flex; gap:10px; margin-bottom:15px; font-size:13px;">
                 <div style="flex:1;">
                     <span data-i18n="main_model_lbl">Main Model</span>
                     <select id="defaultModelSelect" class="select-compact" style="width:100%; margin-top:5px;"></select>
                 </div>
-                <div style="flex:1;">
-                    <span data-i18n="reasoning_model_lbl">Reasoning Model</span>
-                    <select id="reasoningModelSelect" class="select-compact" style="width:100%; margin-top:5px;"></select>
-                </div>
-            </div>
-
-            <div style="display:flex; gap:10px; margin-bottom:10px; font-size: 13px;">
-                <div style="flex:1;">
-                    <span data-i18n="coder_model_lbl">Coder Model</span>
-                    <select id="coderModelSelect" class="select-compact" style="width:100%; margin-top:5px;"></select>
-                </div>
-                <div style="flex:1;">
-                    <span data-i18n="coder_reasoning_model_lbl">Coder Reasoning</span>
-                    <select id="coderReasoningModelSelect" class="select-compact" style="width:100%; margin-top:5px;"></select>
-                </div>
-            </div>
-
-            <div style="display:flex; gap:10px; margin-bottom:15px; font-size: 13px;">
-                <div style="flex:1;">
-                    <span data-i18n="title_model_lbl">Title Model</span>
-                    <select id="titleModelSelect" class="select-compact" style="width:100%; margin-top:5px;"></select>
-                </div>
-                <div style="flex:1;"></div>
             </div>
 
             <div style="display:flex; gap:10px; margin-bottom:15px; align-items: flex-end; background:var(--bg-hover); padding:10px; border-radius:6px; border:1px solid var(--border);">
                 <div style="flex:1;">
-                    <span style="font-size: 12px; color: var(--text-muted); display:block; margin-bottom:4px;"><i class="fas fa-server"></i> Request Timeout</span>
+                    <span style="font-size: 12px; color: var(--text-muted); display:block; margin-bottom:4px;"><i class="fas fa-server"></i> <span data-i18n="request_timeout"></span></span>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <label class="switch" title="Enable/Disable Timeout">
+                        <label class="switch" data-i18n-title="timeout_toggle_title" title="Enable/Disable Timeout">
                             <input type="checkbox" id="timeoutToggleInput" onchange="document.getElementById('timeoutSecInput').disabled = !this.checked">
                             <span class="slider"></span>
                         </label>
@@ -94,22 +74,22 @@
                     </div>
                 </div>
                 <div style="flex:1;">
-                    <span style="font-size: 12px; color: var(--text-muted); display:block; margin-bottom:4px;"><i class="fas fa-stopwatch"></i> Unload Timeout (Sec)</span>
+                    <span style="font-size: 12px; color: var(--text-muted); display:block; margin-bottom:4px;"><i class="fas fa-stopwatch"></i> <span data-i18n="unload_timeout"></span></span>
                     <input type="number" id="unloadTimeoutInput" placeholder="300" min="0" style="width:100%; margin-bottom:0; padding:6px;">
                 </div>
             </div>
 
             <div style="background:var(--bg-main); padding:12px; border-radius:6px; border:1px solid var(--border);">
-                <label style="font-size: 12px; margin-bottom:8px; display:block;">Models</label>
+                <label style="font-size: 12px; margin-bottom:8px; display:block;" data-i18n="models"></label>
                 <div id="installedModelsList" style="max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; margin-bottom:15px; padding-right:5px;"></div>
 
                 <label style="font-size: 12px; margin-bottom:6px; display:block;" data-i18n="download_new_model_lbl">Download New Model (Ollama Pull)</label>
                 <div style="display:flex; gap:5px;">
                     <input type="text" class="pullModelInput" id="pullModelInput" data-i18n-placeholder="pull_model_placeholder" placeholder="e.g. mistral:7b" style="margin-bottom:0; flex:1;">
                     <button class="btn-primary btn-compact" id="pullStartBtn" onclick="pullOllamaModel()"><i class="fas fa-download"></i> <span data-i18n="download_btn">Download</span></button>
-                    <button class="btn-secondary btn-compact" id="pullPauseBtn" onclick="pauseOllamaPull()" style="display:none; padding:6px 10px;" title="Pause"><i class="fas fa-pause"></i></button>
-                    <button class="btn-primary btn-compact" id="pullResumeBtn" onclick="resumeOllamaPull()" style="display:none; padding:6px 10px;" title="Resume"><i class="fas fa-play"></i></button>
-                    <button class="btn-danger btn-compact" id="pullCancelBtn" onclick="cancelOllamaPull()" style="display:none; padding:6px 10px;" title="Cancel"><i class="fas fa-times"></i></button>
+                    <button class="btn-secondary btn-compact" id="pullPauseBtn" onclick="pauseOllamaPull()" style="display:none; padding:6px 10px;" data-i18n-title="pause_btn" title="Pause"><i class="fas fa-pause"></i></button>
+                    <button class="btn-primary btn-compact" id="pullResumeBtn" onclick="resumeOllamaPull()" style="display:none; padding:6px 10px;" data-i18n-title="resume_btn" title="Resume"><i class="fas fa-play"></i></button>
+                    <button class="btn-danger btn-compact" id="pullCancelBtn" onclick="cancelOllamaPull()" style="display:none; padding:6px 10px;" data-i18n-title="cancel_btn" title="Cancel"><i class="fas fa-times"></i></button>
                 </div>
                 
                 <div id="pullStatus" style="font-size:11px; color:var(--text-muted); margin-top:8px; display:flex; justify-content:space-between;"></div>
@@ -135,6 +115,10 @@
                 <div class="brand-title">GPU-Heater</div>
                 <div class="brand-subtitle" data-i18n="brand_subtitle"></div>
             </div>
+        </div>
+        <div class="profile-switcher" style="display:flex; gap:6px; align-items:center; margin:10px 0;">
+            <select id="profileSelect" class="select-compact" style="flex:1; min-width:0; width:100%;" onchange="switchProfile(this.value)" data-i18n-aria-label="user_profile" aria-label="User profile"></select>
+            <button class="btn-secondary btn-compact" type="button" onclick="createProfile()" data-i18n-title="create_profile_title" data-i18n-aria-label="create_profile_title" title="Create profile" aria-label="Create profile"><i class="fas fa-user-plus"></i></button>
         </div>
         <button class="btn-primary new-chat-btn" onclick="startNewChat()"><i class="fas fa-plus"></i> <span data-i18n="new_chat"></span></button>
         <div class="chat-search-container" style="border-bottom: 1px solid var(--border);">
@@ -205,25 +189,24 @@
             </div>
 
             <div class="dropdown" id="modelSettingsDropdown">
-                <button class="btn-icon" onclick="toggleDropdown('modelSettingsMenu')" title="Model Settings">
+                <button class="btn-icon" onclick="toggleDropdown('modelSettingsMenu')" data-i18n-title="model_settings_title" title="Model Settings">
                     <i class="fas fa-sliders-h"></i>
                 </button>
                 <div class="dropdown-menu" id="modelSettingsMenu">
-                    <div class="dropdown-header">Model Parameters</div>
-                    <div class="toggle-row"><span><i class="fas fa-brain"></i> <span data-i18n="thinking"></span></span><label class="switch"><input type="checkbox" id="thinkingToggle"><span class="slider"></span></label></div>
-                    <div class="toggle-row"><span><i class="fas fa-infinity"></i> <span data-i18n="unlimited_token"></span></span><label class="switch"><input type="checkbox" id="unlimitedToggle"><span class="slider"></span></label></div>
-                    <div class="toggle-row"><span><i class="fas fa-globe"></i> <span data-i18n="web_search"></span></span><label class="switch"><input type="checkbox" id="searchToggle"><span class="slider"></span></label></div>
-                    <div class="toggle-row"><span><i class="fas fa-book"></i> <span data-i18n="knowledge_base"></span></span><label class="switch"><input type="checkbox" id="kbToggle"><span class="slider"></span></label></div>
-                    <div class="toggle-row"><span><i class="fas fa-user"></i> <span data-i18n="context"></span></span><label class="switch"><input type="checkbox" id="useContextToggle"><span class="slider"></span></label></div>
-                    <div class="toggle-row"><span><i class="fas fa-robot"></i> <span data-i18n="learn"></span></span><label class="switch"><input type="checkbox" id="autoLearnToggle"><span class="slider"></span></label></div>
-                    <div class="toggle-row"><span><i class="fas fa-laptop-code"></i> <span data-i18n="coder_mode"></span></span><label class="switch"><input type="checkbox" id="coderToggle" onchange="toggleCoderMode()"><span class="slider"></span></label></div>
-                    <div class="toggle-row" id="bypassEnhanceRow"><span><i class="fas fa-forward"></i> <span data-i18n="bypass_enhancing"></span></span><label class="switch"><input type="checkbox" id="bypassEnhanceToggle"><span class="slider"></span></label></div>
+                    <div class="dropdown-header" data-i18n="model_parameters"></div>
+                    <div class="toggle-row"><span><i class="fas fa-infinity"></i> <span data-i18n="unlimited_token"></span></span><label class="switch"><input type="checkbox" id="unlimitedToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row"><span><i class="fas fa-globe"></i> <span data-i18n="web_search"></span></span><label class="switch"><input type="checkbox" id="searchToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row"><span><i class="fas fa-archive"></i> <span data-i18n="archive_search"></span></span><label class="switch"><input type="checkbox" id="archiveSearchToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row"><span><i class="fas fa-book"></i> <span data-i18n="knowledge_base"></span></span><label class="switch"><input type="checkbox" id="kbToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row"><span><i class="fas fa-user"></i> <span data-i18n="context"></span></span><label class="switch"><input type="checkbox" id="useContextToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row"><span><i class="fas fa-robot"></i> <span data-i18n="learn"></span></span><label class="switch"><input type="checkbox" id="autoLearnToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row" id="bypassEnhanceRow"><span><i class="fas fa-forward"></i> <span data-i18n="bypass_enhancing"></span></span><label class="switch"><input type="checkbox" id="bypassEnhanceToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
                     <div class="dropdown-divider"></div>
                     <button class="btn-primary" onclick="openDataManagementModal()"><i class="fas fa-graduation-cap"></i> <span data-i18n="dm_title"></span></button>
                 </div>
             </div>
 
-            <button class="btn-icon" onclick="toggleTheme()" title="Toggle Dark/Light Mode">
+            <button class="btn-icon" onclick="toggleTheme()" data-i18n-title="theme_toggle_title" title="Toggle Dark/Light Mode">
                 <i class="fas fa-moon" id="themeIcon"></i>
             </button>
             
@@ -306,16 +289,9 @@
         </div>
     </div>
 
-    <div id="coderWorkspacePanel" class="workspace-panel" style="display:none;">
-        <i class="fas fa-folder-open" style="color:var(--accent);"></i>
-        <input type="text" id="workspacePath" data-i18n-placeholder="workspace_placeholder">
-        <button class="btn-secondary btn-compact" onclick="setWorkspace('create')"><i class="fas fa-plus"></i> <span data-i18n="set_path"></span></button>
-        <button class="btn-secondary btn-compact" onclick="setWorkspace('inspect')"><i class="fas fa-search"></i> <span data-i18n="inspect"></span></button>
-    </div>
-
     <div class="input-container-wrapper">
         <div class="input-area-pill">
-            <button id="attachBtn" class="btn-attach" onclick="document.getElementById('fileUpload').click()" title="Attach File">
+            <button id="attachBtn" class="btn-attach" onclick="document.getElementById('fileUpload').click()" data-i18n-title="attach_file_title" title="Attach File">
                 <i class="fas fa-paperclip"></i>
             </button>
             <input type="file" id="fileUpload" style="display:none;" accept="video/*,audio/*,image/*,.txt,.md,.py,.js,.html,.css,.json,.csv,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,.tar,.gz,.tgz,.rar">
@@ -323,7 +299,7 @@
             <textarea id="promptInput" data-i18n-placeholder="prompt_placeholder" rows="1" onkeydown="handleEnter(event)"></textarea>
             
             <div class="input-actions">
-                <select id="processAction" class="select-action" title="Action Type (ComfyUI / Analysis)"></select>
+                <select id="processAction" class="select-action" data-i18n-title="action_type_title" title="Action Type (ComfyUI / Analysis)"></select>
                 <button class="btn-send" onclick="sendMessage()" id="sendBtn">
                     <i class="fas fa-paper-plane"></i>
                 </button>
@@ -365,7 +341,7 @@
                 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; gap: 10px;">
                     <h4 style="font-size: 13px; color: var(--text-muted); margin: 0;" data-i18n="dm_trained_files_lbl">Trained Files in Knowledge Base</h4>
-                    <input type="text" id="dmFileSearchInput" placeholder="Search files..." oninput="handleKbFileSearch()" style="width: 200px; padding: 6px 10px; font-size: 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main); margin-bottom: 0;">
+                    <input type="text" id="dmFileSearchInput" data-i18n-placeholder="search_files" placeholder="Search files..." oninput="handleKbFileSearch()" style="width: 200px; padding: 6px 10px; font-size: 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main); margin-bottom: 0;">
                 </div>
                 
                 <div id="dmFileList" style="display:flex; flex-direction:column; gap:8px; max-height: 300px; overflow-y: auto;"></div>
@@ -387,7 +363,7 @@
                 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px; gap: 10px;">
                     <h4 style="font-size: 13px; color: var(--text-muted); margin: 0;" data-i18n="dm_trained_urls_lbl">Trained URLs in Knowledge Base</h4>
-                    <input type="text" id="dmUrlSearchInput" placeholder="Search URLs..." oninput="handleKbUrlSearch()" style="width: 200px; padding: 6px 10px; font-size: 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main); margin-bottom: 0;">
+                    <input type="text" id="dmUrlSearchInput" data-i18n-placeholder="search_urls" placeholder="Search URLs..." oninput="handleKbUrlSearch()" style="width: 200px; padding: 6px 10px; font-size: 12px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main); margin-bottom: 0;">
                 </div>
                 
                 <div id="dmUrlList" style="display:flex; flex-direction:column; gap:8px; max-height: 300px; overflow-y: auto;"></div>

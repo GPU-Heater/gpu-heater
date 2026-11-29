@@ -1,5 +1,11 @@
-async function loadChats() {
-    const res = await fetch('/api/chats');
+let chatSearchTimer = null;
+
+async function loadChats(searchQuery = null) {
+    if (searchQuery === null) {
+        searchQuery = document.getElementById('chatSearchInput')?.value || '';
+    }
+    const queryString = searchQuery.trim() ? `?q=${encodeURIComponent(searchQuery.trim())}` : '';
+    const res = await fetch(`/api/chats${queryString}`);
     const chats = await res.json();
     const list = document.getElementById('chatList');
     list.innerHTML = '';
@@ -10,13 +16,16 @@ async function loadChats() {
         div.setAttribute('data-chat-id', chat.id);
 
         const pinClass = chat.is_pinned ? 'active' : '';
+        const safeTitle = String(chat.title || 'New Chat').replace(/[&<>"']/g, character => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[character]));
         const pinIcon = chat.is_pinned ? '<i class="fas fa-thumbtack" style="color:var(--accent); margin-right:6px; font-size:11px; margin-top:3px;"></i>' : '<i class="far fa-comment-alt" style="color:var(--text-muted); margin-right:6px; font-size:13px; margin-top:3px;"></i>';
 
         div.innerHTML = `
             <div class="chat-title-container">
                 ${pinIcon}
-                <span class="chat-title" id="chat-title-text-${chat.id}" title="${chat.title}">${chat.title}</span>
-                <input type="text" id="chat-title-input-${chat.id}" value="${chat.title}" 
+                <span class="chat-title" id="chat-title-text-${chat.id}" title="${safeTitle}">${safeTitle}</span>
+                <input type="text" id="chat-title-input-${chat.id}" value="${safeTitle}" 
                        style="display:none; width:100%; background:var(--bg-input); color:var(--text-main); border:1px solid var(--accent); border-radius:4px; padding:3px 6px; font-size:13px; outline:none;" 
                        onblur="saveChatTitle(${chat.id})" 
                        onkeydown="if(event.key === 'Enter') { this.blur(); }">
@@ -38,20 +47,8 @@ async function loadChats() {
 }
 
 function filterChats(query) {
-    query = query.toLowerCase().trim();
-    const chatItems = document.querySelectorAll('#chatList .chat-item');
-    
-    chatItems.forEach(item => {
-        const titleEl = item.querySelector('.chat-title');
-        if (titleEl) {
-            const title = titleEl.textContent.toLowerCase();
-            if (title.includes(query)) {
-                item.style.display = '';
-            } else {
-                item.style.display = 'none';
-            }
-        }
-    });
+    if (chatSearchTimer) clearTimeout(chatSearchTimer);
+    chatSearchTimer = setTimeout(() => loadChats(query), 250);
 }
 
 function editChatTitle(id, event) {
@@ -274,7 +271,7 @@ async function playTTS(msgId) {
 
             await currentAudio.play();
         } else {
-            alert(data.error || 'TTS error occurred.');
+            alert(data.error || t('tts_error'));
             if (btn) btn.innerHTML = '<i class="fas fa-volume-up"></i>';
         }
     } catch (e) {
@@ -690,14 +687,12 @@ async function sendMessage(overridePrompt = null, overrideAction = null, overrid
     formData.append('prompt', prompt);
     formData.append('action', action);
     if (currentChatId) formData.append('chatId', currentChatId);
-    formData.append('thinking', document.getElementById('thinkingToggle').checked);
     formData.append('webSearch', document.getElementById('searchToggle').checked);
     formData.append('useContext', document.getElementById('useContextToggle').checked);
     formData.append('autoLearn', document.getElementById('autoLearnToggle').checked);
     formData.append('unlimitedToken', document.getElementById('unlimitedToggle').checked);
-    formData.append('coderMode', document.getElementById('coderToggle').checked);
-    formData.append('workspacePath', document.getElementById('workspacePath') ? document.getElementById('workspacePath').value.trim() : '');
     formData.append('useKnowledgeBase', document.getElementById('kbToggle').checked);
+    formData.append('archiveSearch', document.getElementById('archiveSearchToggle').checked);
     formData.append('bypassEnhancing', document.getElementById('bypassEnhanceToggle')?.checked || false);
     
     if (action === 'to outpaint') {

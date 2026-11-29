@@ -1,17 +1,13 @@
-import json
-import re
 from blueprints.database import get_setting
 from blueprints.utils import get_ollama_client
+from blueprints.ai_context import build_ai_context, build_ollama_options
 
-def enhance_generation_prompt(action, raw_prompt):
+
+def enhance_generation_prompt(action, raw_prompt, ai_options=None, ai_context=None):
     if not raw_prompt or not raw_prompt.strip():
         return raw_prompt, {}
 
     system_prompts = {
-        "to music": (
-            "You are an expert musician and producer. Analyze the user prompt and return ONLY a valid JSON object "
-            "defining: 'bpm' (int), 'duration' (int), 'timesignature' (string), 'language' (string, e.g., 'en'), and 'keyscale' (string)."
-        ),
         "to image": (
             "You are an expert AI image prompt engineer. Enhance the user's idea into a highly detailed, descriptive, "
             "and vivid image generation prompt in English. Focus on lighting, composition, style, and atmosphere. "
@@ -37,7 +33,7 @@ def enhance_generation_prompt(action, raw_prompt):
             "Focus on geometry, texture, material, and object details. Return ONLY the enhanced prompt text, nothing else."
         ),
         "to audio": (
-            "You are an expert sound designer. Enhance the user's idea into a descriptive sound effect or audio prompt in English. "
+            "You are an expert sound designer. Enhance the user's idea into a descriptive sound effect or audio prompt. "
             "Describe the timbre, environment, and acoustics. Return ONLY the enhanced prompt text, nothing else."
         ),
         "to ref video": (
@@ -56,22 +52,20 @@ def enhance_generation_prompt(action, raw_prompt):
     sys_prompt = system_prompts.get(action, "Enhance this prompt for AI generation. Return ONLY the prompt.")
 
     try:
+        context = build_ai_context(raw_prompt, ai_options) if ai_context is None else ai_context
         client = get_ollama_client()
-        res = client.chat(model=get_setting("default_model"), messages=[
-            {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": raw_prompt}
-        ])
-        
-        content = res['message']['content'].strip()
+        res = client.chat(
+            model=get_setting("default_model"),
+            messages=[
+                {"role": "system", "content": sys_prompt + ("\n\n" + context if context else "")},
+                {"role": "user", "content": raw_prompt}
+            ],
+            options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192),
+        )
 
-        if action == "to music":
-            json_match = re.search(r'\{.*\}', content, re.DOTALL)
-            if json_match:
-                return raw_prompt, json.loads(json_match.group(0))
-            return raw_prompt, {}
-        else:
-            return content, {}
-            
+        content = res['message']['content'].strip()
+        return (content or raw_prompt), {}
+
     except Exception as e:
         print(f"Prompt enhancement failed: {e}")
         return raw_prompt, {}

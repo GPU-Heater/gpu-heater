@@ -11,8 +11,9 @@ from moviepy import VideoFileClip
 from ollama import Client
 
 from blueprints.config import OLLAMA_HOST
-from blueprints.database import get_setting, set_setting
+from blueprints.database import get_setting, set_setting, get_chat_options
 from blueprints.ai_models import get_stt_model, get_audio_classifier
+from blueprints.ai_context import build_ai_context, build_ollama_options
 
 def get_ollama_client():
     t_en = get_setting("timeout_enabled") == "true"
@@ -38,12 +39,19 @@ def search_duckduckgo(query, max_results=3):
     except Exception:
         return ""
 
-def extract_and_save_context(user_message):
+def extract_and_save_context(user_message, ai_options=None):
     current_context = get_setting("personal_context")
     sys_msg = "You are an information extraction tool. Extract PERMANENT, PERSONAL facts or preferences about the user from their message. If none exist, type 'NONE'. If they exist, format them as short bullet points."
     try:
+        context = build_ai_context(user_message, ai_options)
+        if context:
+            sys_msg += "\n\n" + context
         client = get_ollama_client()
-        response = client.chat(model=get_setting("default_model"), messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": user_message}], options={"num_ctx": 4096})
+        response = client.chat(
+            model=get_setting("default_model"),
+            messages=[{"role": "system", "content": sys_msg}, {"role": "user", "content": user_message}],
+            options=build_ollama_options(ai_options, num_predict=512, num_ctx=4096),
+        )
         extracted = response['message']['content'].strip()
         if extracted and "NONE" not in extracted.upper() and len(extracted) > 4:
             new_context = current_context + "\n- " + extracted if current_context else "- " + extracted
@@ -51,25 +59,28 @@ def extract_and_save_context(user_message):
     except:
         pass
 
-def generate_chat_title(summary_context):
+def generate_chat_title(summary_context, ai_options=None, ai_context=None):
     prompt = (
-        "Generate a very concise, descriptive chat title (maximum 3 to 5 words) based on this conversation summary. "
-        "Return ONLY the title itself. Do not use quotes, punctuation marks, or introductory phrases.\n\n"
+        "Create a concise, meaningful title for this conversation. Consider BOTH the user's request "
+        "and the assistant's response so the title reflects the actual topic and outcome, not merely a copy "
+        "of the user's first prompt. Use 3-6 words. Return ONLY the title, without quotes or explanation.\n\n"
         f"Conversation:\n{summary_context}"
     )
     try:
-        title_model = get_setting("title_model")
-        
+        context = build_ai_context(summary_context, ai_options) if ai_context is None else ai_context
+        if context:
+            prompt += "\n\n" + context
         client = get_ollama_client()
         res = client.chat(
-            model=title_model,
+            model=get_setting("default_model"),
             messages=[{"role": "user", "content": prompt}],
-            options={"num_predict": 15, "temperature": 0.3},
-            keep_alive="0s"
+            options=build_ollama_options(ai_options, num_predict=-1, num_ctx=4096, temperature=0.25),
         )
         title = res['message']['content'].strip()
         title = title.replace('"', '').replace("'", "").replace("\n", " ").strip()
-        return title[:50]
+        title = re.sub(r"^(title|conversation title)\s*:\s*", "", title, flags=re.IGNORECASE)
+        title = re.sub(r"[.!?]+$", "", title).strip()
+        return title[:50] if title else None
     except Exception as e:
         print(f"Title Generation Error: {e}")
         return None
@@ -150,6 +161,9 @@ def summarize_chunks_generator(text, user_prompt):
     chunks = [text[i:i+chunk_size] for i in range(0, len(text), chunk_size)]
     client = get_ollama_client()
     combined_summary = ""
+    saved_options = get_chat_options()
+    ai_context = build_ai_context(user_prompt, saved_options)
+    ai_options = build_ollama_options(saved_options, num_predict=1000, num_ctx=8192)
     
     for i, chunk in enumerate(chunks):
         yield {"status": f"🔍 Reading Part {i+1}/{len(chunks)}..."}
@@ -158,8 +172,8 @@ def summarize_chunks_generator(text, user_prompt):
         try:
             response = client.chat(model=get_setting("default_model"), messages=[
                 {"role": "system", "content": sys_msg},
-                {"role": "user", "content": f"User's Goal: {user_prompt}\n\nDocument Part {i+1}:\n{chunk}"}
-            ], stream=True, options={"num_predict": 1000, "num_ctx": 8192})
+                {"role": "user", "content": f"User's Goal: {user_prompt}\n\n{ai_context}\n\nDocument Part {i+1}:\n{chunk}"}
+            ], stream=True, options=ai_options)
             
             chunk_res = ""
             for r in response:

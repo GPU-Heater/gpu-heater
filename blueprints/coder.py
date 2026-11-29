@@ -4,11 +4,18 @@ import subprocess
 import difflib
 from flask import Blueprint, request, jsonify, Response, stream_with_context
 from blueprints.utils import get_ollama_client
-from blueprints.database import get_setting, set_setting
+from blueprints.database import get_setting, set_setting, get_chat_options
 from blueprints.config import IGNORE_DIRS, DEFAULT_EXTS
 from blueprints.knowledge_base import search_knowledge_base, add_document_to_db
+from blueprints.ai_context import build_ai_context, build_ollama_options
 
 coder_bp = Blueprint('coder', __name__)
+
+
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 def scan_workspace(workspace_path=None, only_tree=False):
     if not workspace_path:
@@ -95,8 +102,14 @@ def ide_completion():
     prompt += f"Complete/optimize the following section:\n{cursor_context}"
 
     try:
+        ai_options = get_chat_options()
+        context = build_ai_context(cursor_context, ai_options)
         client = get_ollama_client()
-        res = client.chat(model=get_setting("coder_model"), messages=[{"role": "user", "content": prompt}], options={"num_predict": 1024, "temperature": 0.1})
+        res = client.chat(
+            model=get_setting("default_model"),
+            messages=[{"role": "user", "content": prompt + ("\n\n" + context if context else "")}],
+            options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192, temperature=0.1),
+        )
         completion = res.get('message', {}).get('content', '')
         return jsonify({"success": True, "completion": completion})
     except Exception as e:
@@ -109,7 +122,8 @@ def ide_fix_error():
     current_file = data.get("current_file", "")
     file_content = data.get("file_content", "")
     workspace_path = data.get("workspace_path", "")
-    use_kb = data.get("use_knowledge_base", True)
+    ai_options = get_chat_options()
+    use_kb = _as_bool(data.get("use_knowledge_base", ai_options.get("useKnowledgeBase", False)))
     
     workspace_ctx = scan_workspace(workspace_path, only_tree=False)
     
@@ -127,8 +141,15 @@ def ide_fix_error():
     prompt += f"[Stacktrace / Error Output]:\n{error_traceback}"
 
     try:
+        context = build_ai_context(f"{error_traceback}\n{file_content[:300]}", ai_options)
+        if context:
+            prompt += "\n\n" + context
         client = get_ollama_client()
-        res = client.chat(model=get_setting("coder_model"), messages=[{"role": "user", "content": prompt}], options={"num_predict": 4096, "num_ctx": 16384, "temperature": 0.2})
+        res = client.chat(
+            model=get_setting("default_model"),
+            messages=[{"role": "user", "content": prompt}],
+            options=build_ollama_options(ai_options, num_predict=4096, num_ctx=16384, temperature=0.2),
+        )
         fix = res.get('message', {}).get('content', '')
         return jsonify({"success": True, "fix": fix})
     except Exception as e:
@@ -191,8 +212,16 @@ def generate_workspace_map():
     )
 
     try:
+        ai_options = get_chat_options()
+        context = build_ai_context(raw_context[:4000], ai_options)
+        if context:
+            prompt += "\n\n" + context
         client = get_ollama_client()
-        response = client.chat(model=get_setting("coder_model"), messages=[{"role": "user", "content": prompt}], options={"num_predict": -1})
+        response = client.chat(
+            model=get_setting("default_model"),
+            messages=[{"role": "user", "content": prompt}],
+            options=build_ollama_options(ai_options, num_predict=-1, num_ctx=16384),
+        )
         json_content = response.get('message', {}).get('content', '')
         
         if "```json" in json_content:
@@ -213,8 +242,8 @@ def scaffold_project_stream():
     payload = request.json
     user_prompt = payload.get("prompt", "")
     framework = payload.get("framework", "Fullstack")
-    use_kb = payload.get("use_knowledge_base", True)
-
+    ai_options = get_chat_options()
+    use_kb = _as_bool(payload.get("use_knowledge_base", ai_options.get("useKnowledgeBase", False)))
     kb_context = ""
     if use_kb:
         from blueprints.knowledge_base import search_knowledge_base
@@ -226,10 +255,12 @@ def scaffold_project_stream():
         client = get_ollama_client()
         yield f"data: {json.dumps({'status': '🏗️ Project and file structure planning...'})}\n\n"
 
+        extra_context = build_ai_context(f"{framework}\n{user_prompt}", ai_options)
         plan_prompt = f"""You are a Lead Software Architect.
 Requirement: {user_prompt}
 Tech: {framework}
 {kb_context}
+{extra_context}
 Return ONLY a valid JSON list of files to generate in creation order. No markdown codeblock wrap.
 Example format:
 [
@@ -238,9 +269,9 @@ Example format:
 ]"""
         try:
             res = client.chat(
-                model=get_setting("coder_model"),
+                model=get_setting("default_model"),
                 messages=[{"role": "user", "content": plan_prompt}],
-                options={"num_predict": 1024, "temperature": 0.1}
+                options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192, temperature=0.1)
             )
             raw_plan = res['message']['content'].replace("```json", "").replace("```", "").strip()
             file_plan = json.loads(raw_plan)
@@ -261,6 +292,9 @@ Example format:
 Requirement: {user_prompt}
 Role of this file: {desc}
 
+Enabled AI context and references:
+{extra_context}
+
 Already planned/written files context:
 {created_files_context}
 
@@ -270,10 +304,10 @@ CRITICAL RULES:
 - Enclose the code inside a standard markdown codeblock with appropriate syntax."""
 
             response = client.chat(
-                model=get_setting("coder_model"),
+                model=get_setting("default_model"),
                 messages=[{"role": "user", "content": code_prompt}],
                 stream=True,
-                options={"num_predict": -1, "num_ctx": 16384, "temperature": 0.2}
+                options=build_ollama_options(ai_options, num_predict=-1, num_ctx=16384, temperature=0.2)
             )
 
             yield f"data: {json.dumps({'file_start': file_path})}\n\n"
@@ -297,7 +331,8 @@ def ide_inline_action():
     selected_code = data.get("selected_code", "")
     action_type = data.get("action_type", "refactor")
     language = data.get("language", "plaintext")
-    use_kb = data.get("use_knowledge_base", True)
+    ai_options = get_chat_options()
+    use_kb = _as_bool(data.get("use_knowledge_base", ai_options.get("useKnowledgeBase", False)))
     
     if not selected_code:
         return jsonify({"success": False, "error": "No code provided"}), 400
@@ -305,6 +340,7 @@ def ide_inline_action():
     if action_type == "generateTests":
         action_type = "tests"
 
+    use_kb = use_kb or ai_options.get("useKnowledgeBase", False)
     kb_context = ""
     if use_kb:
         found_docs = search_knowledge_base(selected_code[:500], n_results=2)
@@ -321,11 +357,14 @@ def ide_inline_action():
     prompt = prompts.get(action_type, prompts["refactor"])
 
     try:
+        context = build_ai_context(selected_code[:1000], ai_options)
+        if context:
+            prompt += "\n\n" + context
         client = get_ollama_client()
         res = client.chat(
-            model=get_setting("coder_model"), 
-            messages=[{"role": "user", "content": prompt}], 
-            options={"num_predict": 4096, "num_ctx": 16384, "temperature": 0.2}
+            model=get_setting("default_model"),
+            messages=[{"role": "user", "content": prompt}],
+            options=build_ollama_options(ai_options, num_predict=4096, num_ctx=16384, temperature=0.2)
         )
         
         content = res.get('message', {}).get('content', '')
@@ -345,12 +384,21 @@ def ide_fim_complete():
     fim_prompt = f"<|fim_prefix|>{prefix}<|fim_suffix|>{suffix}<|fim_middle|>"
 
     try:
+        ai_options = get_chat_options()
+        context = build_ai_context(f"{prefix}\n{suffix}", ai_options)
         client = get_ollama_client()
         res = client.generate(
-            model=get_setting("coder_model"), 
-            prompt=fim_prompt, 
-            raw=True, 
-            options={"num_predict": 256, "temperature": 0.1, "stop": ["<|fim_prefix|>", "<|fim_suffix|>", "<|fim_middle|>", "<|endoftext|>"]}
+            model=get_setting("default_model"),
+            prompt=fim_prompt,
+            system=context or None,
+            raw=True,
+            options=build_ollama_options(
+                ai_options,
+                num_predict=256,
+                num_ctx=4096,
+                temperature=0.1,
+                stop=["<|fim_prefix|>", "<|fim_suffix|>", "<|fim_middle|>", "<|endoftext|>"],
+            ),
         )
         return jsonify({"success": True, "completion": res.get("response", "")})
     except Exception as e:

@@ -9,29 +9,58 @@ import queue
 import time
 from datetime import datetime
 import hashlib
+import contextvars
+from werkzeug.utils import secure_filename
+from flask import session, g
 from flask import Blueprint, request, jsonify, render_template, Response, stream_with_context, send_from_directory, send_file
 from langdetect import detect
 import tiktoken
 import feedparser
 import urllib.parse
 
-from blueprints.config import DB_NAME, UPLOAD_FOLDER, VOICES_FOLDER, GENERATED_AUDIO_FOLDER, GENERATED_DOCS_FOLDER, GENERATED_MEDIA_FOLDER, VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS
-from blueprints.database import get_setting, set_setting
+from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
+from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options
 from blueprints.ai_models import generate_tts_audio, tts_engine
 from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content, unload_ollama_models
 from blueprints.comfyui import handle_comfyui_request
 from blueprints.doc_parser import parse_document
 from blueprints.pdf_service import export_chat_pdf_buffer, create_document_pdf
-from blueprints.coder import scan_workspace
 from blueprints.knowledge_base import add_document_to_db, search_knowledge_base, get_all_sources, delete_document_by_source, get_document_content
 from blueprints.archive_service import extract_and_analyze_archive, ARCHIVE_EXTS
+from blueprints.archive_search import search_archive
+from blueprints.profile_manager import get_profiles, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
+from blueprints.ai_context import build_ai_context, build_ollama_options
 
 main_bp = Blueprint('main', __name__)
+
+
+@main_bp.before_app_request
+def activate_request_profile():
+    profile_id = session.get("active_profile")
+
+    if not profile_id:
+        profile_id = "default"
+
+    if not profile_exists(profile_id):
+        profile_id = "default"
+        session["active_profile"] = profile_id
+        session.modified = True
+
+    g.active_profile_id = profile_id
+    g._heater_profile_token = set_active_profile(profile_id)
+
+
+@main_bp.teardown_app_request
+def restore_request_profile(_error=None):
+    reset_active_profile(
+        getattr(g, "_heater_profile_token", None)
+    )
 
 active_streams = {}
 task_queues = {}
 is_system_busy = False
 active_chat_id = None
+active_generation_profile_id = None
 last_completed_notification = None
 
 last_ui_ping = time.time()
@@ -68,8 +97,8 @@ def calculate_comprehensive_tokens(messages, extra_items=None):
     total_tokens += 2
     return total_tokens, breakdown
 
-def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s"):
-    global is_system_busy, active_chat_id, last_completed_notification
+def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None):
+    global is_system_busy, active_chat_id, active_generation_profile_id, last_completed_notification
     full_output = ""
     q = task_queues.get(chat_id)
 
@@ -92,7 +121,7 @@ def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, acti
             if active_streams.get(chat_id, True):
                 if q: q.put(("status", "🖨️ Converting to PDF..."))
                 pdf_filename = f"document_{uuid.uuid4().hex[:8]}.pdf"
-                pdf_filepath = os.path.join(GENERATED_DOCS_FOLDER, pdf_filename)
+                pdf_filepath = os.path.join(get_generated_docs_folder(), pdf_filename)
                 create_document_pdf(full_output, pdf_filepath)
                 download_ui = f"\n\n---\n**✅ Process Completed:** <a href='/generated_docs/{pdf_filename}' target='_blank' download style='display:inline-block; margin-top:10px; background-color:#38bdf8; color:white; padding:8px 16px; border-radius:6px; text-decoration:none; font-weight:bold;'><i class='fas fa-file-pdf'></i> Download PDF</a>"
                 full_output += download_ui
@@ -109,27 +138,35 @@ def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, acti
                 if q: q.put(("chunk", c))
 
         if full_output.strip():
-            conn = sqlite3.connect(DB_NAME)
+            conn = connect_db()
             conn.execute("INSERT INTO messages (chat_id, role, content, timestamp) VALUES (?, ?, ?, ?)", (chat_id, "assistant", full_output, datetime.now()))
             
             if is_new_chat:
-                summary_context = f"User: {user_prompt[:250]}\nAI: {full_output[:250]}"
+                summary_context = f"User request: {user_prompt[:1200]}\n\nAssistant response: {full_output[:1800]}"
                 smart_title = None
                 try:
-                    smart_title = generate_chat_title(summary_context)
-                except Exception:
-                    pass
-                
+                    smart_title = generate_chat_title(
+                        summary_context,
+                        ai_options=ai_options,
+                        ai_context=title_ai_context,
+                    )
+                except Exception as title_error:
+                    print(f"Chat title generation failed: {title_error}")
+
                 if not smart_title or len(smart_title.strip()) < 2:
-                    smart_title = user_prompt[:30].strip() or f"{action.capitalize()} Chat"
-                
+                    smart_title = "Document Draft" if action == "to pdf" else "New Conversation"
+
                 conn.execute("UPDATE chats SET title = ? WHERE id = ?", (smart_title, chat_id))
                 if q: q.put(("title_update", {"chat_id": chat_id, "title": smart_title}))
 
             conn.commit()
             conn.close()
 
-        last_completed_notification = {"chat_id": chat_id, "time": datetime.now().strftime("%H:%M:%S")}
+        last_completed_notification = {
+            "chat_id": chat_id,
+            "profile_id": get_active_profile_id(),
+            "time": datetime.now().strftime("%H:%M:%S"),
+        }
         if q: q.put(("done", None))
 
     except Exception as e:
@@ -138,14 +175,31 @@ def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, acti
         cleanup_files(files_to_cleanup)
         is_system_busy = False
         active_chat_id = None
+        active_generation_profile_id = None
         active_streams.pop(chat_id, None)
         task_queues.pop(chat_id, None)
+
+def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None, profile_id="default"):
+    """Run generation with an immutable profile snapshot, independent of thread context."""
+    with use_profile(profile_id):
+        return _run_generation_task_in_active_profile(
+            chat_id, messages_for_ollama, num_predict, num_ctx, action,
+            user_prompt, is_new_chat, files_to_cleanup, active_model,
+            ollama_options, keep_alive_param, ai_options, title_ai_context,
+        )
+
 
 def evaluate_news_importance(title, summary):
     prompt = f"Evaluate the importance of this news from 1 to 10. Return ONLY a single number. Title: {title} Summary: {summary}"
     try:
+        ai_options = get_chat_options()
+        context = build_ai_context(prompt, ai_options)
         client = get_ollama_client()
-        res = client.chat(model=get_setting("default_model"), messages=[{"role": "user", "content": prompt}], options={"num_predict": 5})
+        res = client.chat(
+            model=get_setting("default_model"),
+            messages=[{"role": "user", "content": prompt + ("\n\n" + context if context else "")}],
+            options=build_ollama_options(ai_options, num_predict=5, num_ctx=4096),
+        )
         match = re.search(r'\b(10|[1-9])\b', res['message']['content'])
         score = int(match.group(1)) if match else 0
         return score
@@ -158,35 +212,35 @@ def rss_background_worker():
         if time.time() - last_ui_ping < 15:
             time.sleep(5)
             continue
-            
-        try:
-            conn = sqlite3.connect(DB_NAME)
-            feeds = conn.execute("SELECT id, url FROM rss_feeds").fetchall()
-            
-            for feed_id, feed_url in feeds:
-                feed = feedparser.parse(feed_url)
-                for entry in feed.entries[:5]:
-                    link = entry.get('link', '')
-                    
-                    if conn.execute("SELECT 1 FROM processed_rss_links WHERE link = ?", (link,)).fetchone():
-                        continue
-                        
-                    title = entry.get('title', '')
-                    summary = entry.get('summary', '')
-                    score = evaluate_news_importance(title, summary)
-                    
-                    if score >= 7:
-                        formatted_content = f"RSS\nTitle: {title}\nLink: {link}\nSummary: {summary}"
-                        add_document_to_db(formatted_content, f"RSS_{link}")
-                        domain = urllib.parse.urlparse(link).netloc
-                        conn.execute("INSERT INTO rss_archive (title, link, summary, source, added_at) VALUES (?, ?, ?, ?, ?)", (title, link, summary, domain, datetime.now()))
 
-                    conn.execute("INSERT OR IGNORE INTO processed_rss_links (link) VALUES (?)", (link,))
-                    conn.commit()
-            conn.close()
-        except Exception:
-            pass
-        
+        for profile in get_profiles():
+            try:
+                with use_profile(profile.get("id", "default")):
+                    conn = connect_db()
+                    feeds = conn.execute("SELECT id, url FROM rss_feeds").fetchall()
+
+                    for feed_id, feed_url in feeds:
+                        feed = feedparser.parse(feed_url)
+                        for entry in feed.entries[:5]:
+                            link = entry.get('link', '')
+                            if not link or conn.execute("SELECT 1 FROM processed_rss_links WHERE link = ?", (link,)).fetchone():
+                                continue
+
+                            title = entry.get('title', '')
+                            summary = entry.get('summary', '')
+                            score = evaluate_news_importance(title, summary)
+                            if score >= 7:
+                                formatted_content = f"RSS\nTitle: {title}\nLink: {link}\nSummary: {summary}"
+                                add_document_to_db(formatted_content, f"RSS_{link}")
+                                domain = urllib.parse.urlparse(link).netloc
+                                conn.execute("INSERT INTO rss_archive (title, link, summary, source, added_at) VALUES (?, ?, ?, ?, ?)", (title, link, summary, domain, datetime.now()))
+
+                            conn.execute("INSERT OR IGNORE INTO processed_rss_links (link) VALUES (?)", (link,))
+                            conn.commit()
+                    conn.close()
+            except Exception as exc:
+                print(f"RSS worker error for profile {profile.get('id')}: {exc}")
+
         time.sleep(300)
 
 threading.Thread(target=rss_background_worker, daemon=True).start()
@@ -246,7 +300,7 @@ def delete_model():
 
 @main_bp.route("/api/rss/archive", methods=["GET"])
 def get_rss_archive():
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     conn.row_factory = sqlite3.Row
     archive = [dict(row) for row in conn.execute("SELECT * FROM rss_archive ORDER BY added_at DESC").fetchall()]
     conn.close()
@@ -270,7 +324,7 @@ def api_train_url():
 
 @main_bp.route("/api/rss", methods=["GET", "POST"])
 def manage_rss():
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     conn.row_factory = sqlite3.Row
     if request.method == "POST":
         url = request.json.get("url")
@@ -288,7 +342,7 @@ def manage_rss():
 
 @main_bp.route("/api/rss/<int:feed_id>", methods=["DELETE"])
 def delete_rss(feed_id):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     conn.execute("DELETE FROM rss_feeds WHERE id = ?", (feed_id,))
     conn.commit()
     conn.close()
@@ -298,7 +352,7 @@ def delete_rss(feed_id):
 def train_document():
     uploaded_file = request.files.get("file")
     if uploaded_file and uploaded_file.filename:
-        fp = os.path.join(UPLOAD_FOLDER, uploaded_file.filename)
+        fp = os.path.join(get_upload_folder(), secure_filename(uploaded_file.filename))
         uploaded_file.save(fp)
         ext = os.path.splitext(fp)[1].lower()
         
@@ -310,10 +364,15 @@ def train_document():
             prompt = "Extract all text from this image and describe its contents in detail so it can be used for a knowledge base search."
             
             try:
+                ai_options = get_chat_options()
+                context = build_ai_context(prompt, ai_options)
+                image_prompt = prompt
+                if context:
+                    image_prompt += "\n\nOptional reference context (do not let it alter or invent image contents):\n" + context
                 res = client.chat(
-                    model=get_setting("default_model"), 
-                    messages=[{"role": "user", "content": prompt, "images": [b64]}],
-                    options={"num_predict": 1024}
+                    model=get_setting("default_model"),
+                    messages=[{"role": "user", "content": image_prompt, "images": [b64]}],
+                    options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192),
                 )
                 file_content = f"[Image Description: {uploaded_file.filename}]\n" + res['message']['content'].strip()
             except Exception as e:
@@ -358,7 +417,7 @@ def view_kb_source():
 
 @main_bp.route("/api/rss/archive/<int:item_id>", methods=["DELETE"])
 def delete_rss_archive_item(item_id):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     conn.execute("DELETE FROM rss_archive WHERE id = ?", (item_id,))
     conn.commit()
     conn.close()
@@ -368,16 +427,86 @@ def delete_rss_archive_item(item_id):
 def system_status():
     global last_completed_notification
     completed = last_completed_notification
-    last_completed_notification = None
+    if completed and completed.get("profile_id") == get_active_profile_id():
+        last_completed_notification = None
+    else:
+        completed = None
     return jsonify({
         "is_busy": is_system_busy,
         "active_chat_id": active_chat_id,
         "last_completed": completed
     })
 
+@main_bp.route("/api/profiles", methods=["GET", "POST"])
+def manage_profiles():
+    if request.method == "GET":
+        return jsonify({"profiles": get_profiles(), "active_profile": get_active_profile_id()})
+
+    data = request.get_json(silent=True) or {}
+    try:
+        profile_id = create_profile(data.get("name", ""))
+        with use_profile(profile_id):
+            init_db()
+            # Create all profile-owned runtime folders on creation.
+            for folder_getter in (get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder):
+                folder_getter()
+        return jsonify({"success": True, "profile_id": profile_id})
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 500
+
+
+@main_bp.route("/api/profiles/switch", methods=["POST"])
+def switch_profile():
+    global is_system_busy
+
+    if is_system_busy:
+        return jsonify({
+            "success": False,
+            "error": "There is an active process running in the background. Please wait for it to finish."
+        }), 409
+
+    data = request.get_json(silent=True) or {}
+    profile_id = str(data.get("profile_id", "")).strip()
+
+    if not profile_id or not profile_exists(profile_id):
+        return jsonify({
+            "success": False,
+            "error": "Profile not found."
+        }), 404
+
+    with use_profile(profile_id):
+        init_db()
+
+    session["active_profile"] = profile_id
+    session.modified = True
+
+    old_token = getattr(g, "_heater_profile_token", None)
+    reset_active_profile(old_token)
+
+    g._heater_profile_token = set_active_profile(profile_id)
+    g.active_profile_id = profile_id
+
+    return jsonify({
+        "success": True,
+        "active_profile": profile_id
+    })
+
+
 @main_bp.route("/")
 def index():
     return render_template('index.html')
+
+@main_bp.route("/api/chat-options", methods=["GET", "POST"])
+def manage_chat_options():
+    if request.method == "GET":
+        return jsonify(get_chat_options())
+
+    data = request.get_json(silent=True) or {}
+    options = set_chat_options(data)
+    return jsonify({"success": True, "options": options})
+
 
 @main_bp.route("/api/settings", methods=["GET", "POST"])
 def manage_settings():
@@ -387,12 +516,9 @@ def manage_settings():
         "tts_voice", 
         "timeout_enabled", 
         "timeout_sec",
-        "title_model",
         "default_model",
-        "reasoning_model",
-        "coder_model",
-        "coder_reasoning_model",
-        "model_unload_timeout"
+        "model_unload_timeout",
+        "archive_reader_url"
     ]
     
     if request.method == "POST":
@@ -407,15 +533,16 @@ def manage_settings():
 @main_bp.route("/api/voices", methods=["GET", "POST"])
 def manage_voices():
     if request.method == "GET":
-        files = [f for f in os.listdir(VOICES_FOLDER) if f.endswith('.wav')]
+        files = [f for f in os.listdir(get_voices_folder()) if f.endswith('.wav')]
         return jsonify(files)
     
     if request.method == "POST":
         file = request.files.get("voice_file")
-        if file and file.filename.endswith('.wav'):
-            filepath = os.path.join(VOICES_FOLDER, file.filename)
+        if file and file.filename.lower().endswith('.wav'):
+            safe_name = secure_filename(file.filename)
+            filepath = os.path.join(get_voices_folder(), safe_name)
             file.save(filepath)
-            return jsonify({"success": True, "filename": file.filename})
+            return jsonify({"success": True, "filename": safe_name})
         return jsonify({"success": False, "error": "Invalid file format. Only .wav is accepted."}), 400
 
 @main_bp.route("/api/tts", methods=["POST"])
@@ -431,7 +558,7 @@ def generate_tts():
     if not voice_filename:
         return jsonify({"success": False, "error": "You must select a Reference Voice in settings."}), 400
         
-    speaker_wav = os.path.join(VOICES_FOLDER, voice_filename)
+    speaker_wav = os.path.join(get_voices_folder(), voice_filename)
     if not os.path.exists(speaker_wav):
         return jsonify({"success": False, "error": f"Selected voice ({voice_filename}) not found."}), 400
 
@@ -447,7 +574,7 @@ def generate_tts():
     try:
         text_hash = hashlib.md5(f"{clean_text}_{detected_lang}_{voice_filename}".encode('utf-8')).hexdigest()
         output_filename = f"tts_{text_hash}.wav"
-        output_filepath = os.path.join(GENERATED_AUDIO_FOLDER, output_filename)
+        output_filepath = os.path.join(get_generated_audio_folder(), output_filename)
         
         if not os.path.exists(output_filepath):
             generate_tts_audio(clean_text, detected_lang, speaker_wav, output_filepath)
@@ -457,29 +584,49 @@ def generate_tts():
 
 @main_bp.route('/generated_audio/<path:filename>')
 def serve_audio(filename):
-    return send_from_directory(GENERATED_AUDIO_FOLDER, filename)
+    return send_from_directory(get_generated_audio_folder(), filename)
 
 @main_bp.route('/generated_docs/<path:filename>')
 def serve_doc(filename):
-    return send_from_directory(GENERATED_DOCS_FOLDER, filename)
+    return send_from_directory(get_generated_docs_folder(), filename)
 
 @main_bp.route('/generated_media/<path:filename>')
 def serve_generated_media(filename):
-    return send_from_directory(GENERATED_MEDIA_FOLDER, filename)
+    return send_from_directory(get_generated_media_folder(), filename)
 
 @main_bp.route("/api/chats", methods=["GET"])
 def get_chats():
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     conn.row_factory = sqlite3.Row
-    chats = [dict(row) for row in conn.execute("SELECT id, title, is_pinned FROM chats ORDER BY is_pinned DESC, created_at DESC").fetchall()]
+    query = (request.args.get("q") or "").strip()
+    if query:
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        rows = conn.execute(
+            """SELECT c.id, c.title, c.is_pinned
+               FROM chats AS c
+               WHERE c.title LIKE ? ESCAPE '\\'
+                  OR EXISTS (
+                      SELECT 1 FROM messages AS m
+                      WHERE m.chat_id = c.id AND m.content LIKE ? ESCAPE '\\'
+                  )
+               ORDER BY c.is_pinned DESC, c.created_at DESC""",
+            (pattern, pattern),
+        ).fetchall()
+    else:
+        rows = conn.execute("SELECT id, title, is_pinned FROM chats ORDER BY is_pinned DESC, created_at DESC").fetchall()
+    chats = [dict(row) for row in rows]
     conn.close()
     return jsonify(chats)
 
 @main_bp.route("/api/chat/<int:chat_id>", methods=["GET", "DELETE", "PUT"])
 def manage_chat(chat_id):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     conn.row_factory = sqlite3.Row
-    
+    if not conn.execute("SELECT 1 FROM chats WHERE id = ?", (chat_id,)).fetchone():
+        conn.close()
+        return jsonify({"success": False, "error": "Chat not found in the active profile."}), 404
+
     if request.method == "GET":
         msgs = [dict(row) for row in conn.execute("SELECT id, role, content FROM messages WHERE chat_id = ? ORDER BY timestamp ASC", (chat_id,)).fetchall()]
         conn.close()
@@ -503,7 +650,10 @@ def manage_chat(chat_id):
 
 @main_bp.route("/api/message/<int:msg_id>", methods=["DELETE", "PUT"])
 def manage_message(msg_id):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
+    if not conn.execute("SELECT 1 FROM messages WHERE id = ?", (msg_id,)).fetchone():
+        conn.close()
+        return jsonify({"success": False, "error": "Message not found in the active profile."}), 404
     if request.method == "DELETE":
         conn.execute("DELETE FROM messages WHERE id = ?", (msg_id,))
     elif request.method == "PUT":
@@ -514,19 +664,21 @@ def manage_message(msg_id):
 
 @main_bp.route("/api/cancel/<int:chat_id>", methods=["POST"])
 def cancel_stream(chat_id):
-    global is_system_busy, active_chat_id
+    global is_system_busy, active_chat_id, active_generation_profile_id
+    if (not is_system_busy or active_chat_id != chat_id
+            or active_generation_profile_id != get_active_profile_id()):
+        return jsonify({"success": False, "error": "No matching active process exists in this profile."}), 404
     active_streams[chat_id] = False
-    is_system_busy = False
-    active_chat_id = None
     return jsonify({"success": True})
 
 @main_bp.route("/api/export_chat/<int:chat_id>")
 def export_chat_pdf_route(chat_id):
-    conn = sqlite3.connect(DB_NAME)
+    conn = connect_db()
     c = conn.cursor()
     c.execute("SELECT title FROM chats WHERE id = ?", (chat_id,))
     chat_row = c.fetchone()
     if not chat_row:
+        conn.close()
         return "Chat not found", 404
     chat_title = chat_row[0]
     
@@ -544,8 +696,14 @@ def analyze_code():
     
     prompt = "Review the following code and return ONLY the most appropriate file extension (e.g., .py, .html, .js, .json). Do not add any extra words, punctuation, or explanations.\n\nCode:\n" + code[:1000] 
     try:
+        ai_options = get_chat_options()
+        context = build_ai_context(code[:1000], ai_options)
         client = get_ollama_client()
-        res = client.chat(model=get_setting("coder_model"), messages=[{"role": "user", "content": prompt}], options={"num_predict": 10})
+        res = client.chat(
+            model=get_setting("default_model"),
+            messages=[{"role": "user", "content": prompt + ("\n\n" + context if context else "")}],
+            options=build_ollama_options(ai_options, num_predict=10, num_ctx=4096),
+        )
         ext = res['message']['content'].strip().split()[0].lower()
         if not ext.startswith('.'): 
             ext = '.' + ext
@@ -555,41 +713,58 @@ def analyze_code():
 
 @main_bp.route("/api/generate_stream", methods=["POST"])
 def generate_stream():
-    global is_system_busy, active_chat_id
+    global is_system_busy, active_chat_id, active_generation_profile_id
     
     if is_system_busy:
         return jsonify({"error": "BUSY", "message": "There is an active process running in the background. Please wait for it to finish."}), 429
 
+    request_profile_id = get_active_profile_id()
     user_prompt = request.form.get("prompt", "")
     action = request.form.get("action", "analyze")
     chat_id = request.form.get("chatId")
     chat_id = int(chat_id) if chat_id and chat_id != 'null' else None
     
-    coder_mode = request.form.get("coderMode") == 'true'
-    workspace_path = request.form.get("workspacePath", "").strip()
+    saved_options = get_chat_options()
 
-    thinking_enabled = request.form.get("thinking") == 'true'
-    web_search_enabled = request.form.get("webSearch") == 'true'
-    use_context = request.form.get("useContext") == 'true'
-    auto_learn = request.form.get("autoLearn") == 'true'
-    unlimited_token = request.form.get("unlimitedToken") == 'true'
-    use_knowledge_base = request.form.get("useKnowledgeBase") == 'true'
+    def read_option(form_key, option_key):
+        value = request.form.get(form_key)
+        if value is None:
+            return saved_options.get(option_key, False)
+        return str(value).lower() == "true"
+
+    active_ai_options = {
+        "webSearch": read_option("webSearch", "webSearch"),
+        "archiveSearch": read_option("archiveSearch", "archiveSearch"),
+        "useKnowledgeBase": read_option("useKnowledgeBase", "useKnowledgeBase"),
+        "useContext": read_option("useContext", "useContext"),
+        "autoLearn": read_option("autoLearn", "autoLearn"),
+        "unlimitedToken": read_option("unlimitedToken", "unlimitedToken"),
+        "bypassEnhancing": read_option("bypassEnhancing", "bypassEnhancing"),
+    }
+    active_ai_options = set_chat_options(active_ai_options)
+    web_search_enabled = active_ai_options["webSearch"]
+    use_context = active_ai_options["useContext"]
+    auto_learn = active_ai_options["autoLearn"]
+    unlimited_token = active_ai_options["unlimitedToken"]
+    use_knowledge_base = active_ai_options["useKnowledgeBase"]
 
     uploaded_files = request.files.getlist("file")
     saved_file_paths = []
     for uploaded_file in uploaded_files:
         if uploaded_file and uploaded_file.filename != '':
-            fp = os.path.join(UPLOAD_FOLDER, uploaded_file.filename)
+            fp = os.path.join(get_upload_folder(), secure_filename(uploaded_file.filename))
             uploaded_file.save(fp)
             saved_file_paths.append((fp, uploaded_file.filename))
             
     is_system_busy = True
     active_chat_id = chat_id
+    active_generation_profile_id = request_profile_id
 
     def stream_generator():
         nonlocal chat_id
-        global is_system_busy, active_chat_id
-        
+        global is_system_busy, active_chat_id, active_generation_profile_id
+
+        stream_profile_token = set_active_profile(request_profile_id)
         files_to_cleanup = []
         thread_started = False
         
@@ -652,14 +827,13 @@ def generate_stream():
             if transcribed_text: db_prompt += f"\n\n[Speech Transcript]: {transcribed_text}"
             for b64 in base64_images: db_prompt += f"\n\n![Attached Image](data:image/jpeg;base64,{b64})"
 
-            if coder_mode and workspace_path:
-                workspace_context = scan_workspace(workspace_path=workspace_path)
-                if workspace_context:
-                    db_prompt += f"\n\n[Workspace Context]:\n{workspace_context}"
-
-            conn = sqlite3.connect(DB_NAME)
+            conn = connect_db()
             c = conn.cursor()
-            
+
+            if chat_id is not None and not c.execute("SELECT 1 FROM chats WHERE id = ?", (chat_id,)).fetchone():
+                conn.close()
+                raise ValueError("The selected chat does not belong to the active profile.")
+
             is_new_chat = False
             if not chat_id:
                 is_new_chat = True
@@ -683,14 +857,18 @@ def generate_stream():
             yield f"data: {json.dumps({'chat_id': chat_id})}\n\n"
             active_streams[chat_id] = True
             
-            if action != "analyze" and action != "to pdf" and not coder_mode:
+            if action != "analyze" and action != "to pdf":
                 unload_ollama_models()
                 comfy_prompt = user_prompt
                 comfy_action = action
                 comfy_file_path = files_to_cleanup[0] if files_to_cleanup else None
 
-                comfy_kwargs = {}
-                comfy_kwargs["bypass_enhancing"] = request.form.get("bypassEnhancing") == 'true'
+                comfy_context_prompt = user_prompt or "Describe the attached media for a generation prompt."
+                comfy_kwargs = {
+                    "bypass_enhancing": active_ai_options["bypassEnhancing"],
+                    "ai_options": active_ai_options,
+                    "ai_context": build_ai_context(comfy_context_prompt, active_ai_options),
+                }
                 
                 if action == "to outpaint":
                     comfy_kwargs["op_left"] = request.form.get("op_left", 0)
@@ -707,6 +885,9 @@ def generate_stream():
                         "this description to form a single, comprehensive Text-to-Video/Image generation prompt. "
                         "Return ONLY the final prompt text without any conversational filler."
                     )
+                    vision_context = comfy_kwargs.get("ai_context", "")
+                    if vision_context:
+                        vision_sys_prompt += "\n\n" + vision_context
                     
                     v_messages = [
                         {"role": "system", "content": vision_sys_prompt},
@@ -721,7 +902,11 @@ def generate_stream():
                         v_ctx = 16384
                         
                         client = get_ollama_client()
-                        v_res = client.chat(model=get_setting("default_model"), messages=v_messages, options={"num_predict": v_predict, "num_ctx": v_ctx})
+                        v_res = client.chat(
+                            model=get_setting("default_model"),
+                            messages=v_messages,
+                            options=build_ollama_options(active_ai_options, num_predict=v_predict, num_ctx=v_ctx),
+                        )
                         comfy_prompt = v_res['message']['content'].strip()
                         
                         comfy_action = "to video" if action == "to ref video" else "to image"
@@ -740,19 +925,31 @@ def generate_stream():
                         final_res = msg_content
                         yield f"data: {json.dumps({'chunk': final_res})}\n\n"
                 
-                conn2 = sqlite3.connect(DB_NAME)
+                conn2 = connect_db()
                 conn2.execute("INSERT INTO messages (chat_id, role, content, timestamp) VALUES (?, ?, ?, ?)", (chat_id, "assistant", final_res, datetime.now()))
+                if is_new_chat:
+                    title_context = f"User request: {user_prompt[:1200]}\n\nAssistant result: {final_res[:1800]}"
+                    smart_title = generate_chat_title(
+                        title_context,
+                        ai_options=active_ai_options,
+                        ai_context=comfy_kwargs.get("ai_context"),
+                    )
+                    if not smart_title or len(smart_title.strip()) < 2:
+                        smart_title = "Media Generation"
+                    conn2.execute("UPDATE chats SET title = ? WHERE id = ?", (smart_title, chat_id))
+                    yield f"data: {json.dumps({'title_update': {'chat_id': chat_id, 'title': smart_title}})}\n\n"
                 conn2.commit()
                 conn2.close()
                 
                 cleanup_files(files_to_cleanup)
                 is_system_busy = False
                 active_chat_id = None
+                active_generation_profile_id = None
                 yield "data: [DONE]\n\n"
                 return
             
             if auto_learn and user_prompt:
-                threading.Thread(target=extract_and_save_context, args=(user_prompt,)).start()
+                threading.Thread(target=contextvars.copy_context().run, args=(extract_and_save_context, user_prompt), daemon=True).start()
                 
             found_urls = extract_urls(user_prompt)
             scraped_url_context = ""
@@ -772,13 +969,30 @@ def generate_stream():
 
             combined_web_context = scraped_url_context + search_context
 
+            archive_context = ""
+            if active_ai_options["archiveSearch"] and user_prompt:
+                yield f"data: {json.dumps({'status': '🗃️ Searching the external archive...'})}\n\n"
+                try:
+                    archive_answer, archive_language = search_archive(user_prompt)
+                    if archive_answer:
+                        archive_context = f"\n\n[Archive Search Results (language: {archive_language})]:\n{archive_answer}\nUse these results as additional reference material."
+                    else:
+                        yield f"data: {json.dumps({'status': 'Archive search returned no results.'})}\n\n"
+                except Exception as archive_error:
+                    yield f"data: {json.dumps({'status': f'Archive search unavailable: {str(archive_error)}'})}\n\n"
+
             knowledge_context = ""
             if use_knowledge_base and user_prompt:
                 yield f"data: {json.dumps({'status': '📚 Searching knowledge base...'})}\n\n"
                 found_docs = search_knowledge_base(user_prompt)
                 if found_docs:
                     knowledge_context = f"\n\n[Trained Knowledge Base Data]:\n{found_docs}\n(CRITICAL INSTRUCTION: Use the above trained data to formulate your response. DO NOT mention that you retrieved this information from a document, database, or knowledge base unless the user explicitly commands you to specify your source. Incorporate the information naturally.)"
-            combined_web_context = scraped_url_context + search_context + knowledge_context
+            combined_web_context = scraped_url_context + search_context + archive_context + knowledge_context
+            title_ai_context = combined_web_context
+            if use_context:
+                title_personal_context = get_setting("personal_context")
+                if title_personal_context and title_personal_context.strip():
+                    title_ai_context += "\n\n[Known User Context]\n" + title_personal_context.strip()
 
             messages_for_ollama = []
             
@@ -788,24 +1002,13 @@ def generate_stream():
             else:
                 base_sys = get_setting("system_prompt")
                 
-                if coder_mode:
-                    base_sys = (
-                        "You are an expert AI Software Architect and Senior Developer. "
-                        "Format your responses in Markdown. Address requests within the framework of security, performance, and clean code. "
-                        "Do NOT generate algorithms, workflows, or Mermaid diagrams by default; only generate Mermaid.js diagrams when explicitly requested. "
-                        "CRITICAL CODING RULES:\n"
-                        "1. ONLY use libraries and classes explicitly imported or defined in the provided context.\n"
-                        "2. NEVER invent dummy helper classes (e.g., SqliteHelper, SanitizerHelper) unless defined in the project.\n"
-                        "3. Produce high-quality, complete, and compile-ready code blocks directly without unnecessary theoretical filler.\n"
-                        "4. If a [Workspace Context] is provided, use it ONLY if the user's request is directly related to that specific project."
-                    )
                 if transcribed_text or audio_types:
                     base_sys += "\n\nYou are a universal AI assistant. Accept the [Speech Transcript] and [Audio Types] provided to you as raw facts. Do not try to correct the transcript with internal bias."
 
-                if use_context:
-                    p_ctx = get_setting("personal_context")
-                    if p_ctx.strip(): 
-                        base_sys += f"\n\nKNOWN FACTS ABOUT USER:\n{p_ctx}"
+            if use_context:
+                p_ctx = get_setting("personal_context")
+                if p_ctx.strip():
+                    base_sys += f"\n\nKNOWN FACTS ABOUT USER:\n{p_ctx}"
 
             if base_sys.strip(): 
                 messages_for_ollama.append({"role": "system", "content": base_sys.strip()})
@@ -825,10 +1028,7 @@ def generate_stream():
                     
                 messages_for_ollama.append(msg)
 
-            if coder_mode:
-                active_model = get_setting("coder_reasoning_model") if thinking_enabled else get_setting("coder_model")
-            else:
-                active_model = get_setting("reasoning_model") if thinking_enabled else get_setting("default_model")
+            active_model = get_setting("default_model")
 
             actual_input_tokens, token_breakdown = calculate_comprehensive_tokens(messages_for_ollama)
 
@@ -836,10 +1036,8 @@ def generate_stream():
                 num_predict = -1 
             elif action == "to pdf":
                 num_predict = 8192
-            elif thinking_enabled:
-                num_predict = 16384  
             else:
-                num_predict = 4096   
+                num_predict = 4096
 
             expected_output_margin = num_predict if num_predict > 0 else 8192
             raw_needed_ctx = int((actual_input_tokens + expected_output_margin) * 1.15)
@@ -851,18 +1049,15 @@ def generate_stream():
             status_text = f"🤖 Scanned: {actual_input_tokens} tokens | Context: {num_ctx} | Predict: {num_predict} | Unload: {keep_alive_param}"
             yield f"data: {json.dumps({'status': status_text})}\n\n"
 
-            ollama_options = {
-                "num_predict": num_predict,
-                "num_ctx": num_ctx,
-                "thinking": thinking_enabled
-            }
+            ollama_options = build_ollama_options(active_ai_options, num_predict=num_predict, num_ctx=num_ctx)
 
             q = queue.Queue()
             task_queues[chat_id] = q
             
+            request_context = contextvars.copy_context()
             t = threading.Thread(
-                target=run_generation_task,
-                args=(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options, keep_alive_param),
+                target=request_context.run,
+                args=(run_generation_task, chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options, keep_alive_param, active_ai_options, title_ai_context, request_profile_id),
                 daemon=True
             )
             t.start()
@@ -897,9 +1092,11 @@ def generate_stream():
                 cleanup_files(files_to_cleanup)
                 is_system_busy = False
                 active_chat_id = None
+                active_generation_profile_id = None
                 if chat_id:
                     active_streams.pop(chat_id, None)
                     task_queues.pop(chat_id, None)
+            reset_active_profile(stream_profile_token)
 
         yield "data: [DONE]\n\n"
 

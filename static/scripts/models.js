@@ -4,11 +4,67 @@ let lastPullTime = 0;
 let currentSpeedText = "";
 let isPullPaused = false;
 
+
+let chatOptionsSaveQueue = Promise.resolve();
+
+function readChatOptionsFromUI() {
+    return {
+        webSearch: !!document.getElementById('searchToggle')?.checked,
+        archiveSearch: !!document.getElementById('archiveSearchToggle')?.checked,
+        useKnowledgeBase: !!document.getElementById('kbToggle')?.checked,
+        useContext: !!document.getElementById('useContextToggle')?.checked,
+        autoLearn: !!document.getElementById('autoLearnToggle')?.checked,
+        unlimitedToken: !!document.getElementById('unlimitedToggle')?.checked,
+        bypassEnhancing: !!document.getElementById('bypassEnhanceToggle')?.checked,
+    };
+}
+
+async function loadChatOptions() {
+    try {
+        const response = await fetch('/api/chat-options');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const options = await response.json();
+        const controls = {
+            webSearch: 'searchToggle',
+            archiveSearch: 'archiveSearchToggle',
+            useKnowledgeBase: 'kbToggle',
+            useContext: 'useContextToggle',
+            autoLearn: 'autoLearnToggle',
+            unlimitedToken: 'unlimitedToggle',
+            bypassEnhancing: 'bypassEnhanceToggle',
+        };
+        Object.entries(controls).forEach(([key, id]) => {
+            const control = document.getElementById(id);
+            if (control) control.checked = options[key] === true;
+        });
+    } catch (error) {
+        console.error('Could not load chat options:', error);
+    }
+}
+
+function saveChatOptions() {
+    const options = readChatOptionsFromUI();
+    chatOptionsSaveQueue = chatOptionsSaveQueue
+        .catch(() => {})
+        .then(() => fetch('/api/chat-options', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(options),
+            keepalive: true,
+        }))
+        .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        })
+        .catch(error => console.error('Could not save chat options:', error));
+}
+
+
 async function fetchSettings() {
     const res = await fetch('/api/settings');
     const data = await res.json();
     document.getElementById('sysPromptInput').value = data.system_prompt || '';
     document.getElementById('personalContextInput').value = data.personal_context || '';
+    document.getElementById('archiveReaderUrlInput').value = data.archive_reader_url || 'http://127.0.0.1:5000';
     document.getElementById('timeoutToggleInput').checked = data.timeout_enabled === 'true';
     document.getElementById('timeoutSecInput').value = data.timeout_sec || 300;
     document.getElementById('timeoutSecInput').disabled = data.timeout_enabled !== 'true';
@@ -20,7 +76,7 @@ async function fetchSettings() {
     if(modelData.success) {
         ollamaModels = modelData.models; 
         
-        const selects = ['titleModelSelect', 'defaultModelSelect', 'reasoningModelSelect', 'coderModelSelect', 'coderReasoningModelSelect'];
+        const selects = ['defaultModelSelect'];
         selects.forEach(selId => {
             const sel = document.getElementById(selId);
             sel.innerHTML = '';
@@ -31,17 +87,13 @@ async function fetchSettings() {
             });
         });
         
-        if (data.title_model) document.getElementById('titleModelSelect').value = data.title_model;
         if (data.default_model) document.getElementById('defaultModelSelect').value = data.default_model;
-        if (data.reasoning_model) document.getElementById('reasoningModelSelect').value = data.reasoning_model;
-        if (data.coder_model) document.getElementById('coderModelSelect').value = data.coder_model;
-        if (data.coder_reasoning_model) document.getElementById('coderReasoningModelSelect').value = data.coder_reasoning_model;
 
         const listEl = document.getElementById('installedModelsList');
         if (listEl) {
             listEl.innerHTML = '';
             if(ollamaModels.length === 0) {
-                listEl.innerHTML = '<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px;">No installed models found.</div>';
+                listEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:10px;">${t('no_installed_models')}</div>`;
             }
             ollamaModels.forEach(m => {
                 listEl.innerHTML += `
@@ -50,7 +102,7 @@ async function fetchSettings() {
                             <span style="font-size:13px; font-weight:600; color:var(--text-main);">${m.name}</span>
                             <span style="font-size:11px; color:var(--text-muted);"><i class="fas fa-hdd"></i> ${m.size_gb} GB</span>
                         </div>
-                        <button onclick="deleteOllamaModel('${m.name}')" style="background:var(--bg-hover); border:none; color:var(--danger); cursor:pointer; width:30px; height:30px; border-radius:4px; transition:0.2s;" title="Delete Model">
+                        <button onclick="deleteOllamaModel('${m.name}')" style="background:var(--bg-hover); border:none; color:var(--danger); cursor:pointer; width:30px; height:30px; border-radius:4px; transition:0.2s;" data-i18n-title="delete_btn" title="${t('delete_btn')}">
                             <i class="fas fa-trash-alt"></i>
                         </button>
                     </div>
@@ -106,11 +158,8 @@ async function saveSettings() {
         tts_voice: voice,
         timeout_enabled: t_en,
         timeout_sec: t_sec,
-        title_model: document.getElementById('titleModelSelect').value,
+        archive_reader_url: document.getElementById('archiveReaderUrlInput').value.trim(),
         default_model: document.getElementById('defaultModelSelect').value,
-        reasoning_model: document.getElementById('reasoningModelSelect').value,
-        coder_model: document.getElementById('coderModelSelect').value,
-        coder_reasoning_model: document.getElementById('coderReasoningModelSelect').value,
         model_unload_timeout: document.getElementById('unloadTimeoutInput').value || "300"
     };
 
@@ -195,7 +244,7 @@ function pullOllamaModel() {
                             statusEl.innerHTML = `<span>${data.status}${currentSpeedText}</span> <span>${pct}%</span>`;
                             progressFill.style.width = `${pct}%`;
                         } else if (data.status === 'success') {
-                            statusEl.innerHTML = `<span style="color:var(--success);"><i class="fas fa-check-circle"></i> Download Completed</span> <span>100%</span>`;
+                            statusEl.innerHTML = `<span style="color:var(--success);"><i class="fas fa-check-circle"></i> ${t('toast_process_success')}</span> <span>100%</span>`;
                             progressFill.style.width = '100%';
                             progressFill.style.background = 'var(--success)';
                             document.getElementById('pullModelInput').value = '';
@@ -211,14 +260,14 @@ function pullOllamaModel() {
         }
     }).catch(err => {
         if (err.name !== 'AbortError') {
-            statusEl.innerHTML = `<span style="color:var(--danger);"><i class="fas fa-exclamation-triangle"></i> Network/Connection Error</span>`;
+            statusEl.innerHTML = `<span style="color:var(--danger);"><i class="fas fa-exclamation-triangle"></i> ${t('toast_conn_error')}</span>`;
             setPullUIState('idle');
         }
     });
 }
 
 async function deleteOllamaModel(modelName) {
-    const confirmMsg = t('confirm_delete') || "Are you sure you want to completely delete the model:";
+    const confirmMsg = t('confirm_delete');
     if(!confirm(`${confirmMsg} ${modelName}?`)) return;
     
     const res = await fetch('/api/models/delete', {
@@ -228,7 +277,7 @@ async function deleteOllamaModel(modelName) {
     });
     const data = await res.json();
     if(data.success) { 
-        showToast(t('model_deleted') || "Model Deleted.", "success"); 
+        showToast(t('model_deleted'), 'success'); 
         fetchSettings(); 
     } else { 
         showToast(data.error, "warning"); 
@@ -274,7 +323,7 @@ function pauseOllamaPull() {
     }
     setPullUIState('paused');
     const statusEl = document.getElementById('pullStatus');
-    statusEl.innerHTML = `<span style="color:var(--warning);"><i class="fas fa-pause-circle"></i> Download paused.</span>`;
+    statusEl.innerHTML = `<span style="color:var(--warning);"><i class="fas fa-pause-circle"></i> ${t('download_paused')}</span>`;
 }
 
 function resumeOllamaPull() {
@@ -290,8 +339,74 @@ function cancelOllamaPull() {
     }
     setPullUIState('idle');
     const statusEl = document.getElementById('pullStatus');
-    statusEl.innerHTML = `<span style="color:var(--danger);"><i class="fas fa-ban"></i> Download canceled.</span>`;
+    statusEl.innerHTML = `<span style="color:var(--danger);"><i class="fas fa-ban"></i> ${t('action_canceled')}</span>`;
     
     const progressContainer = document.getElementById('pullProgressBar');
     setTimeout(() => { progressContainer.style.display = 'none'; }, 3000);
+}
+
+async function loadProfiles() {
+    const select = document.getElementById('profileSelect');
+    if (!select) return;
+    try {
+        const response = await fetch('/api/profiles');
+        const data = await response.json();
+        select.innerHTML = '';
+        (data.profiles || []).forEach(profile => {
+            const option = document.createElement('option');
+            option.value = profile.id;
+            option.textContent = profile.name || profile.id;
+            select.appendChild(option);
+        });
+        select.value = data.active_profile || 'default';
+    } catch (error) {
+        console.error('Could not load profiles:', error);
+    }
+}
+
+async function switchProfile(profileId) {
+    if (!profileId) return;
+    try {
+        if (typeof chatOptionsSaveQueue !== 'undefined') await chatOptionsSaveQueue;
+        const response = await fetch('/api/profiles/switch', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                profile_id: profileId
+            })
+        });
+        const data = await response.json();
+        if (!data.success) {
+            if (response.status === 409) throw new Error(t('profile_busy'));
+            throw new Error(t('profile_switch_failed'));
+        }
+        window.location.reload();
+    } catch (error) {
+        showToast(error.message || t('profile_switch_failed'), 'warning');
+        await loadProfiles();
+    }
+}
+
+async function createProfile() {
+    const name = window.prompt(t('profile_new_name_prompt'));
+    if (name === null) return;
+    if (!name.trim()) {
+        showToast(t('profile_name_empty'), 'warning');
+        return;
+    }
+    try {
+        const response = await fetch('/api/profiles', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: name.trim() })
+        });
+        const data = await response.json();
+        if (!data.success) throw new Error(t('profile_create_failed'));
+        await switchProfile(data.profile_id);
+    } catch (error) {
+        showToast(error.message || t('profile_create_failed'), 'warning');
+    }
 }

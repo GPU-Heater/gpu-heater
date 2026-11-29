@@ -7,15 +7,13 @@ import urllib.parse
 import uuid
 from werkzeug.utils import secure_filename
 
-from blueprints.config import COMFYUI_URL, GENERATED_MEDIA_FOLDER
+from blueprints.config import COMFYUI_URL, get_generated_media_folder
 from blueprints.prompt_manager import enhance_generation_prompt
 
 def load_workflow(action):
     base_dir = "workflows"
     
-    if action == "to music":
-        workflow_file = f"{base_dir}/to_music.json"
-    elif action == "to audio":
+    if action == "to audio":
         workflow_file = f"{base_dir}/to_audio.json"
     elif action == "to 3d model":
         workflow_file = f"{base_dir}/to_3d_model.json"
@@ -50,7 +48,7 @@ def download_comfy_file_to_local(filename, subfolder="", folder_type="output"):
     
     ext = os.path.splitext(filename)[1].lower()
     local_filename = f"comfy_{uuid.uuid4().hex[:8]}_{secure_filename(filename)}"
-    local_filepath = os.path.join(GENERATED_MEDIA_FOLDER, local_filename)
+    local_filepath = os.path.join(get_generated_media_folder(), local_filename)
     
     try:
         urllib.request.urlretrieve(file_url, local_filepath)
@@ -97,13 +95,18 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
     bypass_enhancing = kwargs.get("bypass_enhancing", False)
     
     if prompt and prompt.strip():
-        if bypass_enhancing and action not in ["to music", "to ref video", "to ref image"]:
+        if bypass_enhancing and action not in ["to ref video", "to ref image"]:
             enhanced_prompt = prompt
             yield "status", "⚡ Prompt enhancing bypassed..."
         else:
             yield "status", "🧠 AI is enhancing your prompt..."
             try:
-                enhanced_prompt, extra_params = enhance_generation_prompt(action, prompt)
+                enhanced_prompt, extra_params = enhance_generation_prompt(
+                    action,
+                    prompt,
+                    ai_options=kwargs.get("ai_options"),
+                    ai_context=kwargs.get("ai_context"),
+                )
             except Exception:
                 enhanced_prompt = prompt
     
@@ -127,34 +130,13 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
                     raise ValueError(f"An image file is required for this action: {action}")
                     
             if enhanced_prompt and enhanced_prompt.strip() and action != "to outpaint":
-                if action == "to music":
-                    if class_type == "TextEncodeAceStepAudio1.5":
-                        if "|" in prompt:
-                            tags_part, lyrics_part = prompt.split("|", 1)
-                            inputs["tags"] = tags_part.strip()
-                            inputs["lyrics"] = lyrics_part.strip()
-                        else:
-                            inputs["tags"] = prompt 
-                            inputs["lyrics"] = ""
-                            
-                        if extra_params:
-                            inputs["bpm"] = extra_params.get("bpm", inputs.get("bpm"))
-                            inputs["duration"] = extra_params.get("duration", inputs.get("duration"))
-                            inputs["timesignature"] = str(extra_params.get("timesignature", inputs.get("timesignature")))
-                            inputs["language"] = str(extra_params.get("language", inputs.get("language")))
-                            inputs["keyscale"] = str(extra_params.get("keyscale", inputs.get("keyscale")))
-                            
-                    elif class_type == "EmptyAceStep1.5LatentAudio":
-                        if extra_params and "duration" in extra_params:
-                            inputs["seconds"] = extra_params["duration"]
-                else:
-                    if class_type == "PrimitiveStringMultiline" and "value" in inputs:
-                        inputs["value"] = enhanced_prompt
-                    if "text" in inputs and isinstance(inputs["text"], str):
-                        if "negative" not in title and "neg" not in title:
-                            inputs["text"] = enhanced_prompt
-                    if "tags" in inputs and isinstance(inputs["tags"], str):
-                        inputs["tags"] = enhanced_prompt
+                if class_type == "PrimitiveStringMultiline" and "value" in inputs:
+                    inputs["value"] = enhanced_prompt
+                if "text" in inputs and isinstance(inputs["text"], str):
+                    if "negative" not in title and "neg" not in title:
+                        inputs["text"] = enhanced_prompt
+                if "tags" in inputs and isinstance(inputs["tags"], str):
+                    inputs["tags"] = enhanced_prompt
                         
         if action == "to outpaint":
             if "110:75" in workflow:

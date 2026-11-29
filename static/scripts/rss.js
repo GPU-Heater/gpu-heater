@@ -298,7 +298,7 @@ function renderRssArchive() {
             div.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
                     <a href="${item.link}" target="_blank" style="color:var(--accent); font-weight:600; font-size:13px; text-decoration:none;">
-                        ${item.title || 'Untitled'}
+                        ${item.title || t('untitled')}
                     </a>
                     <div style="display:flex; gap: 5px;">
                         <button class="btn-secondary btn-compact" onclick="viewKbSource('RSS_${item.link}')"><i class="fas fa-eye"></i></button>

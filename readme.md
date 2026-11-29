@@ -25,29 +25,28 @@ Turn your idle VRAM into a productivity powerhouse—and maybe generate a little
 ### ✨ Core Capabilities
 
 **Brain & Logic Orchestration**
-* **5 Dedicated Model Profiles:** Switch instantly via the UI to suit your exact task context:
-  * 🌐 **`Default` (`qwen3.8:27b`):** Fast, balanced orchestration for general reasoning, chat, summarization, and daily tasks.
-  * 🧠 **`Think` (`qwq:32b`):** Deep chain-of-thought analysis displaying transparent `<think>` rationale blocks for math, logic, and analytical problem-solving.
-  * 💻 **`Coder` (`qwen2.5-coder:32b`):** High-throughput code generation, syntax-aware refactoring, and inline completions.
-  * 🧩 **`Coder-Think`:** Combines deep analytical reasoning with strict coding logic—ideal for debugging complex codebases, architecture planning, and algorithmic puzzles.
-  * 🏷️ **`Title`:** Ultra-fast, low-overhead model profile dedicated to generating concise session titles, metadata tags, and conversation summaries.
+* **Single Main Model:** The selected default Ollama model handles chat, helper operations, prompt enhancement, and automatically generated conversation titles. Separate title or helper models are not required.
+* **Coding Extension:** Coding tools remain available through the coder extension and use the same selected main model; there is no separate Coder Mode in the chat interface.
 * **Automated Prompt Enhancement:** An integrated engineering layer parses user intent and structures it into optimized JSON configurations tailored for headless ComfyUI pipelines.
 
 **Multimodal Studio**
-* **Controlled Generation:** Workflows are never triggered blindly. Configure exact aspect ratios, padding, and seeds before executing Text-to-Image, Image-to-Video, Outpainting, Music, or 3D Modeling pipelines.
+* **Controlled Generation:** Workflows are never triggered blindly. Configure exact aspect ratios, padding, and seeds before executing Text-to-Image, Image-to-Video, Outpainting, audio effects, or 3D Modeling pipelines.
 * **Audio & Vision Stack:** Transcribe media using `faster-whisper`, classify acoustic events with AudioSet models, and synthesize localized speech via `Chatterbox Multilingual TTS` voice cloning.
 
 **Knowledge Integration (RAG & Web)**
 * **Local Document RAG:** Parses `.pdf`, `.docx`, `.pptx`, multi-sheet `.xlsx`, and source repositories. Documents are vectorized with `nomic-embed-text` and indexed in a local ChromaDB for context-aware retrieval.
 * **Live Web & RSS Intelligence:** Dynamically fetches real-time data via DuckDuckGo, scrapes web pages using Trafilatura and BeautifulSoup, and continuously parses custom RSS/Atom feeds to augment offline knowledge.
+* **Independent User Profiles:** Every profile, including Default, stores its system prompt, personal context, model settings, chat database, uploads, generated files, voice files, and knowledge base under `user/profiles/<profile-id>/`. The first launch migrates legacy root-level `user/` data into `user/profiles/default/` without overwriting collisions; conflicting legacy files are preserved in `legacy_root_backup/`.
+* **Persistent AI Options:** RAG, Archive Search, web search, personal context, auto-learning, unlimited output, and prompt-enhancement preferences are saved independently for each profile and restored at the next session. Enabled context options are also applied to local Ollama helper tasks.
+* **Optional Archive Search:** Enable Archive Search in Model Parameters and configure a compatible ZIM Reader server URL in Settings. The integration checks `/api/languages` and sends the detected language with the prompt to `/api/agent-search`.
+* **Unicode PDF Export:** PDF output uses an installed TrueType font with broad Unicode coverage when available. Set `PDF_UNICODE_FONT` to choose a specific `.ttf` font on systems where automatic font discovery is insufficient.
 
 <p align="center">
   <img src="docs/assets/demo-rag.gif" alt="Local Document RAG & Analysis Demo" width="100%">
 </p>
 
 **Developer Ecosystem**
-* **Native IDE Integrations:** Connects directly with VSCode, Visual Studio, JetBrains, and Neovim to offer inline refactoring, unit test generation, and low-latency Fill-in-the-Middle (FIM) completions.
-* **Workspace Scaffolding & Git:** Scans project structures to construct architectural blueprints (`workspace_map.json`), scaffolds full directories from a single prompt, and tracks Git commits natively within the interface.
+* **Coding Extension:** Keeps IDE-oriented completion, error analysis, project inspection, and workspace-generation endpoints available through the coder extension. These tools use the configured main Ollama model and do not add a separate Coder Mode to the chat interface.
 
 <p align="center">
   <img src="docs/assets/demo-vscode.gif" alt="Native VSCode Extension Explain Code Demo" width="100%">
@@ -106,17 +105,11 @@ This launches an interactive CLI manager that configures the isolated environmen
 
 #### 3. Recommended Ollama Models
 
-Pull the suggested models to populate your UI model profiles and vector search:
+Pull the suggested main model and the local embedding model:
 
 ```bash
 # Default profile
 ollama pull qwen3.8:27b
-
-# Coder profile
-ollama pull qwen2.5-coder:32b
-
-# Think & Coder-Think profiles
-ollama pull qwq:32b
 
 # Local RAG vector embeddings
 ollama pull nomic-embed-text
@@ -144,9 +137,8 @@ You do not have to download models manually. The `comfyui.bat` utility provides 
 2) Image Models       [34.4 GB]
 3) Outpaint Models    [21.5 GB]
 4) Audio Models       [9.7 GB]
-5) Music Model        [9.3 GB]
-6) 3D Model           [6.9 GB]
-0) All Models         [116.7 GB Total]
+5) 3D Model           [6.9 GB]
+0) All Models         [107.4 GB Total]
 
 ```
 
@@ -163,9 +155,8 @@ You do not have to download models manually. The `comfyui.bat` utility provides 
 | **Image** | 34.4 GB | Qwen-Image-2512 + ControlNet + Lightning LoRAs |
 | **Outpaint** | 21.5 GB | FLUX.1 Fill Dev OneReward + Object Removal |
 | **Audio** | 9.7 GB | Stable Audio 3 Medium Sound Design & SFX |
-| **Music** | 9.3 GB | Ace-Step 1.5 Turbo Multitrack Music Generation |
 | **3D** | 6.9 GB | Hunyuan3D v2.1 Mesh Reconstruction |
-| **Total Multimodal Suite** | **~131.6 GB** | Full offline generation capability |
+| **Total Multimodal Suite** | **~122.3 GB** | Full offline generation capability |
 
 #### Model Files & Directory Placements
 
@@ -174,7 +165,6 @@ If you prefer to download assets manually, place each `.safetensors` file into i
 | Workflow | Direct Download URL | Target Directory (`ComfyUI/models/`) |
 | --- | --- | --- |
 | **3D** | [hunyuan_3d_v2.1.safetensors](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | `checkpoints/` |
-| **Music** | [ace_step_1.5_turbo_aio.safetensors](https://huggingface.co/Comfy-Org/ace_step_1.5_ComfyUI_files/resolve/main/checkpoints/ace_step_1.5_turbo_aio.safetensors) | `checkpoints/` |
 | **Audio** | [t5gemma_b_b_ul2.safetensors](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors) | `text_encoders/` |
 | **Audio** | [stable_audio_3_medium.safetensors](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/checkpoints/stable_audio_3_medium.safetensors) | `checkpoints/` |
 | **Image** | [Qwen-Image-2512-Fun-Controlnet-Union-2602.safetensors](https://huggingface.co/alibaba-pai/Qwen-Image-2512-Fun-Controlnet-Union/resolve/main/Qwen-Image-2512-Fun-Controlnet-Union-2602.safetensors) | `controlnet/` |
@@ -200,6 +190,6 @@ GPU-Heater is open-source software licensed under the **GNU AGPLv3**. Any commer
 
 ### 🛡️ Legal Disclaimer & Data Architecture
 
-* **Local Data Isolation (`user/`):** GPU-Heater operates as a strictly local workspace. All user sessions, generated multimedia (audio, images, video), database records, and system execution logs are stored locally within the `user/` directory (e.g., `user/logs/`). None of this data is transmitted, collected, or monitored by the developers.
+* **Local Data Isolation (`user/profiles/`):** GPU-Heater operates as a strictly local workspace. Each profile stores its sessions, generated multimedia (audio, images, video), database records, settings, uploads, and knowledge base under `user/profiles/<profile-id>/`. Profile metadata is stored in `user/profiles.json`. None of this data is transmitted, collected, or monitored by the developers.
 * **No Developer Liability:** GPU-Heater is provided as a neutral, open-source development tool. The authors and contributors explicitly disclaim any liability for how the software is utilized. 
 * **User Responsibility & Prohibited Use:** Users are solely and strictly responsible for all inputs provided to and outputs generated by the local models. This software must not be used to produce non-consensual synthetic media (deepfakes), defamatory or hateful content, malicious software, or any material that violates applicable local and international laws.
