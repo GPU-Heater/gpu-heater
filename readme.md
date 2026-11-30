@@ -207,6 +207,22 @@ ComfyUI is not owned or developed by the GPU-Heater project. Its source code and
 - [Official Repository](https://github.com/Comfy-Org/ComfyUI)
 - [License (GPL-3.0)](https://github.com/Comfy-Org/ComfyUI/blob/master/LICENSE)
 
+### 🎙️ Speech & AI Framework Dependencies
+
+GPU-Heater uses the following third-party frameworks and models for AI processing, speech generation, and speech recognition:
+
+| Component | License | Official Repository |
+|---|---|---|
+| PyTorch | BSD-style License (BSD-3-Clause) | [pytorch/pytorch](https://github.com/pytorch/pytorch) |
+| Chatterbox TTS | MIT License | [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox) |
+| OpenAI Whisper | MIT License | [openai/whisper](https://github.com/openai/whisper) |
+
+These components are independently developed third-party projects and remain subject to their respective licenses.
+
+GPU-Heater does not claim ownership of these projects or their associated model weights. Any redistribution must comply with the applicable license and attribution requirements.
+
+Third-party dependencies and packages may carry additional license terms. Users should consult the original repositories and license files for complete information.
+
 ### 📚 Third-Party Models & Licenses
 
 GPU-Heater integrates and provides download references for third-party AI models. These models are developed and maintained by their respective authors and organizations and are subject to their own license agreements.
