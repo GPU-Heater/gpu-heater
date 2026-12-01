@@ -6,6 +6,9 @@ from pathlib import Path
 
 import markdown
 from xhtml2pdf import pisa
+from xhtml2pdf.default import DEFAULT_FONT
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 
 
 _FONT_FAMILY = "InterPDF"
@@ -35,14 +38,15 @@ def _find_inter_font_dir():
             if resolved in seen:
                 continue
             seen.add(resolved)
-            if (resolved / "css2.css").is_file():
+            if (resolved / "inter-pdf-regular.ttf").is_file() and (
+                resolved / "inter-pdf-bold.ttf"
+            ).is_file():
                 return resolved
         except OSError:
             continue
 
     raise FileNotFoundError(
-        "Inter fonts not found. Please ensure the Inter font files are present in the static/inter-font directory of the project. "
-        "Expected location: heater/static/inter-font (css2.css)."
+        "Inter TTF font files (inter-pdf-regular.ttf and inter-pdf-bold.ttf) not found."
     )
 
 
@@ -51,25 +55,15 @@ def _register_inter_font():
     if _REGISTERED:
         return _FONT_FAMILY
 
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.ttfonts import TTFont
-
     font_dir = _find_inter_font_dir()
-    regular_path = font_dir / "inter-pdf-regular.ttf"
-    bold_path = font_dir / "inter-pdf-bold.ttf"
-
-    missing = [str(path) for path in (regular_path, bold_path) if not path.is_file()]
-    if missing:
-        raise FileNotFoundError(
-            "PDF for Inter TTF fonts are missing. Please add the inter-pdf-regular.ttf and inter-pdf-bold.ttf files to the project's inter-font directory: "
-            + ", ".join(missing)
-        )
+    regular_path = str(font_dir / "inter-pdf-regular.ttf")
+    bold_path = str(font_dir / "inter-pdf-bold.ttf")
 
     registered = set(pdfmetrics.getRegisteredFontNames())
     if _FONT_FAMILY not in registered:
-        pdfmetrics.registerFont(TTFont(_FONT_FAMILY, str(regular_path), validate=1))
+        pdfmetrics.registerFont(TTFont(_FONT_FAMILY, regular_path))
     if _FONT_BOLD_FAMILY not in registered:
-        pdfmetrics.registerFont(TTFont(_FONT_BOLD_FAMILY, str(bold_path), validate=1))
+        pdfmetrics.registerFont(TTFont(_FONT_BOLD_FAMILY, bold_path))
 
     pdfmetrics.registerFontFamily(
         _FONT_FAMILY,
@@ -78,14 +72,20 @@ def _register_inter_font():
         italic=_FONT_FAMILY,
         boldItalic=_FONT_BOLD_FAMILY,
     )
+
+    # xhtml2pdf'in @font-face kullanmadan doğrudan kayıtlı fontu tanımasını sağlar (Windows Temp kilidini aşar)
+    DEFAULT_FONT[_FONT_FAMILY.lower()] = _FONT_FAMILY
+    DEFAULT_FONT[_FONT_BOLD_FAMILY.lower()] = _FONT_BOLD_FAMILY
+
     _REGISTERED = True
     return _FONT_FAMILY
 
 
 def _build_pdf(html_content):
     font_name = _register_inter_font()
+
     styled_html = f"""<!DOCTYPE html>
-    <html lang="und">
+    <html lang="tr">
     <head>
       <meta charset="UTF-8">
       <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
@@ -119,7 +119,6 @@ def _build_pdf(html_content):
         table {{ width: 100%; border-collapse: collapse; }}
         th, td {{ border: 1px solid #cbd5e1; padding: 6px; }}
         th {{ background: #f1f5f9; }}
-        strong, b {{ font-family: '{font_name}'; }}
       </style>
     </head>
     <body>{html_content}</body>
