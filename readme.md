@@ -2,10 +2,6 @@
 
 Turn your idle VRAM into a productivity powerhouse—and maybe generate a little room heat in the process. GPU-Heater is a privacy-first, multimodal AI platform that unifies text, code generation, vision analysis, video synthesis, audio, and 3D modeling into a single intuitive interface. Built on local execution engines like **Ollama** and **ComfyUI**, it provides an end-to-end AI hub that runs entirely on your local machine, keeping your data strictly on-premise.
 
-<p align="center">
-  <img src="docs/assets/demo-imgen.gif" alt="GPU-Heater Multimodal Image Generation Demo" width="100%">
-</p>
-
 > ⚠️ **Development Notice:**  
 > **GPU-Heater is currently in active development (Alpha v0.1.0).**  
 > We have primarily verified this build on Windows and macOS. Hardware behaviors can vary across different setups—feel free to **[open an Issue](../../issues)** for hardware compatibility reports, log submissions, and bug feedback!
@@ -41,16 +37,8 @@ Turn your idle VRAM into a productivity powerhouse—and maybe generate a little
 * **Optional Archive Search:** Enable Archive Search in Model Parameters and configure a compatible ZIM Reader server URL in Settings. The integration checks `/api/languages` and sends the detected language with the prompt to `/api/agent-search`.
 * **Unicode PDF Export:** PDF output uses an installed TrueType font with broad Unicode coverage when available. Set `PDF_UNICODE_FONT` to choose a specific `.ttf` font on systems where automatic font discovery is insufficient.
 
-<p align="center">
-  <img src="docs/assets/demo-rag.gif" alt="Local Document RAG & Analysis Demo" width="100%">
-</p>
-
 **Developer Ecosystem**
 * **Coding Extension:** Keeps IDE-oriented completion, error analysis, project inspection, and workspace-generation endpoints available through the coder extension. These tools use the configured main Ollama model and do not add a separate Coder Mode to the chat interface.
-
-<p align="center">
-  <img src="docs/assets/demo-vscode.gif" alt="Native VSCode Extension Explain Code Demo" width="100%">
-</p>
 
 **Privacy & Interface**
 * **Zero External Data Leakage:** Operates exclusively over local loopback endpoints (`127.0.0.1`), ensuring all repositories, audio samples, and documents remain private.
