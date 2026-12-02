@@ -61,7 +61,7 @@ def extract_and_save_context(user_message, ai_options=None):
 
 def generate_chat_title(summary_context, ai_options=None, ai_context=None):
     prompt = (
-        "Create a concise, meaningful title for this conversation. Consider BOTH the user's request "
+        "Create a concise, meaningful title for this conversation in prompt and answer's language. Consider BOTH the user's request "
         "and the assistant's response so the title reflects the actual topic and outcome, not merely a copy "
         "of the user's first prompt. Use 3-6 words. Return ONLY the title, without quotes or explanation.\n\n"
         f"Conversation:\n{summary_context}"
