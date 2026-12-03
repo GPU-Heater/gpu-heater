@@ -70,6 +70,12 @@ input:checked + .slider:before { transform: translateX(14px); }
     background-repeat: no-repeat; background-position-x: calc(100% - 4px); background-position-y: center;
 }
 
+.url-input { 
+    background: var(--bg-panel); color: var(--text-main); border: 1px solid var(--border); 
+    border-radius: var(--radius-md); padding: 8px 28px 8px 12px; font-size: 13px; outline: none; cursor: pointer; 
+    appearance: none;
+}
+
 .mini-input {
     width:65px; background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border); border-radius:6px; padding:8px; outline:none; font-family: inherit;
 }
