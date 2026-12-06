@@ -5,7 +5,9 @@
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Load Image"
+      "title": "Load Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "62": {
@@ -18,19 +20,9 @@
     },
     "class_type": "SaveImage",
     "_meta": {
-      "title": "Save Image"
-    }
-  },
-  "121": {
-    "inputs": {
-      "images": [
-        "17",
-        0
-      ]
-    },
-    "class_type": "PreviewImage",
-    "_meta": {
-      "title": "Preview Image"
+      "title": "Save Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:59": {
@@ -39,7 +31,9 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "Load VAE"
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:60": {
@@ -52,7 +46,9 @@
     },
     "class_type": "FluxGuidance",
     "_meta": {
-      "title": "FluxGuidance"
+      "title": "FluxGuidance",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:61": {
@@ -64,7 +60,9 @@
     },
     "class_type": "ConditioningZeroOut",
     "_meta": {
-      "title": "Conditioning Zero Out"
+      "title": "Conditioning Zero Out",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:63": {
@@ -77,7 +75,9 @@
     },
     "class_type": "DifferentialDiffusion",
     "_meta": {
-      "title": "Differential Diffusion"
+      "title": "Differential Diffusion",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:65": {
@@ -93,7 +93,9 @@
     },
     "class_type": "VAEDecode",
     "_meta": {
-      "title": "VAE Decode"
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:71": {
@@ -122,7 +124,9 @@
     },
     "class_type": "InpaintModelConditioning",
     "_meta": {
-      "title": "InpaintModelConditioning"
+      "title": "InpaintModelConditioning",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:58": {
@@ -152,7 +156,9 @@
     },
     "class_type": "KSampler",
     "_meta": {
-      "title": "KSampler"
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:73": {
@@ -168,7 +174,9 @@
     },
     "class_type": "SetLatentNoiseMask",
     "_meta": {
-      "title": "Set Latent Noise Mask"
+      "title": "Set Latent Noise Mask",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:75": {
@@ -185,7 +193,9 @@
     },
     "class_type": "ImagePadForOutpaint",
     "_meta": {
-      "title": "Pad Image for Outpainting"
+      "title": "Pad Image for Outpainting",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:74": {
@@ -198,7 +208,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Positive Prompt)"
+      "title": "CLIP Text Encode (Positive Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:64": {
@@ -208,7 +220,9 @@
     },
     "class_type": "UNETLoader",
     "_meta": {
-      "title": "Load Diffusion Model"
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   },
   "110:57": {
@@ -220,7 +234,9 @@
     },
     "class_type": "DualCLIPLoader",
     "_meta": {
-      "title": "Load CLIP (Dual)"
+      "title": "Load CLIP (Dual)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
     }
   }
 }

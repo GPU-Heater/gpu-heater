@@ -10,7 +10,9 @@
     },
     "class_type": "SaveAudioMP3",
     "_meta": {
-      "title": "Save Audio (MP3) (DEPRECATED)"
+      "title": "Save Audio (MP3) (DEPRECATED)",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:7": {
@@ -23,7 +25,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Prompt)"
+      "title": "CLIP Text Encode (Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:12": {
@@ -39,7 +43,9 @@
     },
     "class_type": "VAEDecodeAudio",
     "_meta": {
-      "title": "VAE Decode Audio"
+      "title": "VAE Decode Audio",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:11": {
@@ -52,12 +58,14 @@
     },
     "class_type": "EmptyLatentAudio",
     "_meta": {
-      "title": "Empty Latent Audio"
+      "title": "Empty Latent Audio",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:3": {
     "inputs": {
-      "seed": 1038503484137406,
+      "seed": 369309421910773,
       "steps": 8,
       "cfg": 1,
       "sampler_name": "lcm",
@@ -82,7 +90,9 @@
     },
     "class_type": "KSampler",
     "_meta": {
-      "title": "KSampler"
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:29": {
@@ -93,7 +103,9 @@
     },
     "class_type": "CLIPLoader",
     "_meta": {
-      "title": "Load CLIP"
+      "title": "Load CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.18.1"
     }
   },
   "52:6": {
@@ -109,7 +121,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Prompt)"
+      "title": "CLIP Text Encode (Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:34": {
@@ -129,7 +143,9 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "If/Else Switch"
+      "title": "If/Else Switch",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:41": {
@@ -142,7 +158,9 @@
     },
     "class_type": "ComfyMathExpression",
     "_meta": {
-      "title": "Math Expression"
+      "title": "Math Expression",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:42": {
@@ -154,7 +172,9 @@
     },
     "class_type": "PreviewAny",
     "_meta": {
-      "title": "Preview as Text"
+      "title": "Preview as Text",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:39": {
@@ -171,7 +191,9 @@
     },
     "class_type": "StringReplace",
     "_meta": {
-      "title": "Text Replace (USER INPUT)"
+      "title": "Text Replace (USER INPUT)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:28": {
@@ -191,6 +213,7 @@
       "sampling_mode.presence_penalty": 0,
       "thinking": false,
       "use_default_template": true,
+      "mtp": "auto",
       "clip": [
         "52:29",
         0
@@ -198,16 +221,20 @@
     },
     "class_type": "TextGenerate",
     "_meta": {
-      "title": "Generate Text"
+      "title": "Generate Text (DEPRECATED)",
+      "cnr_id": "comfy-core",
+      "ver": "0.18.1"
     }
   },
   "52:31": {
     "inputs": {
-      "value": ""
+      "value": "text"
     },
     "class_type": "PrimitiveStringMultiline",
     "_meta": {
-      "title": "User: short description (USER_INPUT in template)"
+      "title": "User: short description (USER_INPUT in template)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:43": {
@@ -222,7 +249,9 @@
     },
     "class_type": "CustomCombo",
     "_meta": {
-      "title": "Custom Combo (Category index)"
+      "title": "Custom Combo (Category index)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:49": {
@@ -235,7 +264,9 @@
     },
     "class_type": "JsonExtractString",
     "_meta": {
-      "title": "Extract Text from JSON"
+      "title": "Extract Text from JSON",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:40": {
@@ -252,7 +283,9 @@
     },
     "class_type": "StringReplace",
     "_meta": {
-      "title": "Text Replace (AUDIO LENGTH)"
+      "title": "Text Replace (AUDIO LENGTH)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:38": {
@@ -266,7 +299,9 @@
     },
     "class_type": "StringReplace",
     "_meta": {
-      "title": "Text Replace (PROMPT TEMPLATE)"
+      "title": "Text Replace (PROMPT TEMPLATE)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:35": {
@@ -275,7 +310,9 @@
     },
     "class_type": "PrimitiveBoolean",
     "_meta": {
-      "title": "Boolean (Enable_Reprompt)"
+      "title": "Boolean (Enable_Reprompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:36": {
@@ -284,7 +321,9 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Float (Duration)"
+      "title": "Float (Duration)",
+      "cnr_id": "comfy-core",
+      "ver": "0.30.0"
     }
   },
   "52:25": {
@@ -293,7 +332,9 @@
     },
     "class_type": "CheckpointLoaderSimple",
     "_meta": {
-      "title": "Load Checkpoint"
+      "title": "Load Checkpoint",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
   "52:26": {
@@ -304,7 +345,9 @@
     },
     "class_type": "CLIPLoader",
     "_meta": {
-      "title": "Load CLIP"
+      "title": "Load CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   }
 }

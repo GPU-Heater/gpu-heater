@@ -1,374 +1,227 @@
 {
-  "60": {
+  "136": {
     "inputs": {
-      "filename_prefix": "i2image",
+      "filename_prefix": "flux.1_kontext_dev",
       "images": [
-        "86:8",
+        "192:8",
         0
       ]
     },
     "class_type": "SaveImage",
     "_meta": {
-      "title": "Save Image"
+      "title": "Save Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.39"
     }
   },
-  "121": {
+  "190": {
     "inputs": {
       "image": "gpu-heater.png"
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Load Image"
+      "title": "Load Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.64"
     }
   },
-  "122": {
+  "192:39": {
     "inputs": {
-      "low_threshold": 0.33,
-      "high_threshold": 0.35,
-      "image": [
-        "123",
+      "vae_name": "ae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
+    }
+  },
+  "192:38": {
+    "inputs": {
+      "clip_name1": "clip_l.safetensors",
+      "clip_name2": "t5xxl_fp16.safetensors",
+      "type": "flux",
+      "device": "default"
+    },
+    "class_type": "DualCLIPLoader",
+    "_meta": {
+      "title": "Load CLIP (Dual)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
+    }
+  },
+  "192:135": {
+    "inputs": {
+      "conditioning": [
+        "192:6",
         0
       ]
     },
-    "class_type": "Canny",
+    "class_type": "ConditioningZeroOut",
     "_meta": {
-      "title": "Detect Edges (Canny)"
+      "title": "Conditioning Zero Out",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.39"
     }
   },
-  "123": {
-    "inputs": {
-      "resize_type": "scale total pixels",
-      "resize_type.megapixels": 1.6,
-      "scale_method": "area",
-      "input": [
-        "121",
-        0
-      ]
-    },
-    "class_type": "ResizeImageMaskNode",
-    "_meta": {
-      "title": "Resize Image/Mask"
-    }
-  },
-  "125": {
-    "inputs": {
-      "image": [
-        "123",
-        0
-      ]
-    },
-    "class_type": "GetImageSize",
-    "_meta": {
-      "title": "Get Image Size"
-    }
-  },
-  "126": {
-    "inputs": {
-      "images": [
-        "122",
-        0
-      ]
-    },
-    "class_type": "PreviewImage",
-    "_meta": {
-      "title": "Preview Image"
-    }
-  },
-  "86:66": {
-    "inputs": {
-      "shift": 3.1000000000000005,
-      "model": [
-        "86:112",
-        0
-      ]
-    },
-    "class_type": "ModelSamplingAuraFlow",
-    "_meta": {
-      "title": "ModelSamplingAuraFlow"
-    }
-  },
-  "86:8": {
+  "192:8": {
     "inputs": {
       "samples": [
-        "86:3",
+        "192:31",
         0
       ],
       "vae": [
-        "86:39",
+        "192:39",
         0
       ]
     },
     "class_type": "VAEDecode",
     "_meta": {
-      "title": "VAE Decode"
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
     }
   },
-  "86:129": {
+  "192:124": {
     "inputs": {
-      "strength": 1,
-      "start_percent": 0,
-      "end_percent": 1,
-      "positive": [
-        "86:81",
-        0
-      ],
-      "negative": [
-        "86:7",
-        0
-      ],
-      "control_net": [
-        "86:130",
-        0
-      ],
-      "image": [
-        "122",
+      "pixels": [
+        "192:42",
         0
       ],
       "vae": [
-        "86:39",
+        "192:39",
         0
       ]
     },
-    "class_type": "ControlNetApplyAdvanced",
+    "class_type": "VAEEncode",
     "_meta": {
-      "title": "Apply ControlNet"
+      "title": "VAE Encode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.39"
     }
   },
-  "86:119": {
+  "192:35": {
     "inputs": {
-      "switch": [
-        "86:118",
-        0
-      ],
-      "on_false": [
-        "86:113",
-        0
-      ],
-      "on_true": [
-        "86:116",
+      "guidance": 2.5,
+      "conditioning": [
+        "192:177",
         0
       ]
     },
-    "class_type": "ComfySwitchNode",
+    "class_type": "FluxGuidance",
     "_meta": {
-      "title": "If/Else Switch"
+      "title": "FluxGuidance",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
     }
   },
-  "86:120": {
+  "192:37": {
     "inputs": {
-      "switch": [
-        "86:118",
+      "unet_name": "flux1-dev-kontext_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
+    }
+  },
+  "192:177": {
+    "inputs": {
+      "conditioning": [
+        "192:6",
         0
       ],
-      "on_false": [
-        "86:115",
-        0
-      ],
-      "on_true": [
-        "86:117",
+      "latent": [
+        "192:124",
         0
       ]
     },
-    "class_type": "ComfySwitchNode",
+    "class_type": "ReferenceLatent",
     "_meta": {
-      "title": "If/Else Switch"
+      "title": "Set Reference Latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.41"
     }
   },
-  "86:112": {
+  "192:146": {
     "inputs": {
-      "switch": [
-        "86:118",
-        0
-      ],
-      "on_false": [
-        "86:37",
-        0
-      ],
-      "on_true": [
-        "86:111",
+      "direction": "right",
+      "match_image_size": true,
+      "spacing_width": 0,
+      "spacing_color": "white",
+      "image1": [
+        "190",
         0
       ]
     },
-    "class_type": "ComfySwitchNode",
+    "class_type": "ImageStitch",
     "_meta": {
-      "title": "If/Else Switch"
+      "title": "Stitch Images",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.40"
     }
   },
-  "86:130": {
+  "192:42": {
     "inputs": {
-      "control_net_name": "Qwen-Image-2512-Fun-Controlnet-Union-2602.safetensors"
+      "image": [
+        "192:146",
+        0
+      ]
     },
-    "class_type": "ControlNetLoader",
+    "class_type": "FluxKontextImageScale",
     "_meta": {
-      "title": "Load ControlNet Model"
+      "title": "FluxKontextImageScale",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
     }
   },
-  "86:58": {
+  "192:31": {
     "inputs": {
-      "width": [
-        "125",
-        0
-      ],
-      "height": [
-        "125",
-        1
-      ],
-      "batch_size": 1
-    },
-    "class_type": "EmptySD3LatentImage",
-    "_meta": {
-      "title": "EmptySD3LatentImage"
-    }
-  },
-  "86:3": {
-    "inputs": {
-      "seed": 513659494930356,
-      "steps": [
-        "86:119",
-        0
-      ],
-      "cfg": [
-        "86:120",
-        0
-      ],
+      "seed": 203297077587037,
+      "steps": 20,
+      "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "simple",
       "denoise": 1,
       "model": [
-        "86:66",
+        "192:37",
         0
       ],
       "positive": [
-        "86:129",
+        "192:35",
         0
       ],
       "negative": [
-        "86:129",
-        1
+        "192:135",
+        0
       ],
       "latent_image": [
-        "86:58",
+        "192:124",
         0
       ]
     },
     "class_type": "KSampler",
     "_meta": {
-      "title": "KSampler"
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
     }
   },
-  "86:116": {
+  "192:6": {
     "inputs": {
-      "value": 4
-    },
-    "class_type": "PrimitiveInt",
-    "_meta": {
-      "title": "Steps"
-    }
-  },
-  "86:117": {
-    "inputs": {
-      "value": 1
-    },
-    "class_type": "PrimitiveFloat",
-    "_meta": {
-      "title": "CFG"
-    }
-  },
-  "86:111": {
-    "inputs": {
-      "lora_name": "Qwen-Image-Lightning-4steps-V1.0.safetensors",
-      "strength_model": 1,
-      "model": [
-        "86:37",
-        0
-      ]
-    },
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "Load LoRA"
-    }
-  },
-  "86:37": {
-    "inputs": {
-      "unet_name": "qwen_image_2512_fp8_e4m3fn.safetensors",
-      "weight_dtype": "default"
-    },
-    "class_type": "UNETLoader",
-    "_meta": {
-      "title": "Load Diffusion Model"
-    }
-  },
-  "86:38": {
-    "inputs": {
-      "clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
-      "type": "qwen_image",
-      "device": "default"
-    },
-    "class_type": "CLIPLoader",
-    "_meta": {
-      "title": "Load CLIP"
-    }
-  },
-  "86:39": {
-    "inputs": {
-      "vae_name": "qwen_image_vae.safetensors"
-    },
-    "class_type": "VAELoader",
-    "_meta": {
-      "title": "Load VAE"
-    }
-  },
-  "86:118": {
-    "inputs": {
-      "value": true
-    },
-    "class_type": "PrimitiveBoolean",
-    "_meta": {
-      "title": "Enable 4 Steps LoRA?"
-    }
-  },
-  "86:7": {
-    "inputs": {
-      "text": "低分辨率，低画质，肢体畸形，手指畸形，画面过饱和，蜡像感，人脸无细节，过度光滑，画面具有AI感。构图混乱。文字模糊，扭曲",
+      "text": "text",
       "clip": [
-        "86:38",
+        "192:38",
         0
       ]
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Negative Prompt)"
-    }
-  },
-  "86:81": {
-    "inputs": {
-      "text": "",
-      "clip": [
-        "86:38",
-        0
-      ]
-    },
-    "class_type": "CLIPTextEncode",
-    "_meta": {
-      "title": "CLIP Text Encode (Positive Prompt)"
-    }
-  },
-  "86:113": {
-    "inputs": {
-      "value": 50
-    },
-    "class_type": "PrimitiveInt",
-    "_meta": {
-      "title": "Steps"
-    }
-  },
-  "86:115": {
-    "inputs": {
-      "value": 4
-    },
-    "class_type": "PrimitiveFloat",
-    "_meta": {
-      "title": "CFG"
+      "title": "CLIP Text Encode (Positive Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.38"
     }
   }
 }

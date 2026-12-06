@@ -3,6 +3,7 @@
     "inputs": {
       "filename_prefix": "t2video",
       "format": "auto",
+      "format.codec": "auto",
       "codec": "auto",
       "video": [
         "177:114",
@@ -11,7 +12,9 @@
     },
     "class_type": "SaveVideo",
     "_meta": {
-      "title": "Save Video"
+      "title": "Save Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:101": {
@@ -20,7 +23,9 @@
     },
     "class_type": "LTXVAudioVAELoader",
     "_meta": {
-      "title": "Load LTXV Audio VAE"
+      "title": "Load LTXV Audio VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.64"
     }
   },
   "177:102": {
@@ -36,7 +41,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "enhanced prompt (positive)"
+      "title": "enhanced prompt (positive)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.28"
     }
   },
   "177:103": {
@@ -56,7 +63,9 @@
     },
     "class_type": "LTXVConditioning",
     "_meta": {
-      "title": "LTXVConditioning"
+      "title": "LTXVConditioning",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.28"
     }
   },
   "177:115": {
@@ -77,7 +86,9 @@
     },
     "class_type": "LTXVEmptyLatentAudio",
     "_meta": {
-      "title": "LTXV Empty Latent Audio"
+      "title": "Empty LTXV Latent Audio",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.64"
     }
   },
   "177:116": {
@@ -98,7 +109,9 @@
     },
     "class_type": "EmptyLTXVLatentVideo",
     "_meta": {
-      "title": "EmptyLTXVLatentVideo"
+      "title": "Empty LTXV Latent Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.43"
     }
   },
   "177:121": {
@@ -112,7 +125,9 @@
     },
     "class_type": "ImageScaleBy",
     "_meta": {
-      "title": "Upscale Image By"
+      "title": "Upscale Image By",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:100": {
@@ -121,7 +136,9 @@
     },
     "class_type": "CheckpointLoaderSimple",
     "_meta": {
-      "title": "Load Checkpoint"
+      "title": "Load Checkpoint",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.56"
     }
   },
   "177:127": {
@@ -142,7 +159,9 @@
     },
     "class_type": "CFGGuider",
     "_meta": {
-      "title": "CFG Guider"
+      "title": "CFG Guider",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:126": {
@@ -151,7 +170,9 @@
     },
     "class_type": "KSamplerSelect",
     "_meta": {
-      "title": "KSamplerSelect"
+      "title": "KSamplerSelect",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:176": {
@@ -160,7 +181,9 @@
     },
     "class_type": "ManualSigmas",
     "_meta": {
-      "title": "ManualSigmas"
+      "title": "ManualSigmas",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:117": {
@@ -169,7 +192,9 @@
     },
     "class_type": "ManualSigmas",
     "_meta": {
-      "title": "ManualSigmas"
+      "title": "ManualSigmas",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:129": {
@@ -178,7 +203,9 @@
     },
     "class_type": "KSamplerSelect",
     "_meta": {
-      "title": "KSamplerSelect"
+      "title": "KSamplerSelect",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:124": {
@@ -199,7 +226,9 @@
     },
     "class_type": "CFGGuider",
     "_meta": {
-      "title": "CFG Guider"
+      "title": "CFG Guider",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:118": {
@@ -208,7 +237,9 @@
     },
     "class_type": "RandomNoise",
     "_meta": {
-      "title": "RandomNoise"
+      "title": "RandomNoise",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:128": {
@@ -224,7 +255,9 @@
     },
     "class_type": "LTXVConcatAVLatent",
     "_meta": {
-      "title": "LTXVConcatAVLatent"
+      "title": "Concat AV Latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:114": {
@@ -234,6 +267,9 @@
         0
       ],
       "bit_depth": 8,
+      "color_space": "sRGB",
+      "chroma_subsampling": "auto",
+      "codec": "none",
       "images": [
         "177:119",
         0
@@ -245,7 +281,9 @@
     },
     "class_type": "CreateVideo",
     "_meta": {
-      "title": "Create Video"
+      "title": "Create Video",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:135": {
@@ -265,7 +303,9 @@
     },
     "class_type": "LTXVLatentUpsampler",
     "_meta": {
-      "title": "LTXVLatentUpsampler"
+      "title": "LTXVLatentUpsampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.7.0"
     }
   },
   "177:133": {
@@ -277,7 +317,9 @@
     },
     "class_type": "LTXVSeparateAVLatent",
     "_meta": {
-      "title": "LTXVSeparateAVLatent"
+      "title": "Separate AV Latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:123": {
@@ -286,7 +328,9 @@
     },
     "class_type": "RandomNoise",
     "_meta": {
-      "title": "RandomNoise"
+      "title": "RandomNoise",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:119": {
@@ -306,7 +350,9 @@
     },
     "class_type": "VAEDecodeTiled",
     "_meta": {
-      "title": "VAE Decode (Tiled)"
+      "title": "VAE Decode (Tiled)",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:120": {
@@ -322,7 +368,9 @@
     },
     "class_type": "LTXVAudioVAEDecode",
     "_meta": {
-      "title": "LTXV Audio VAE Decode"
+      "title": "LTXV Audio VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.64"
     }
   },
   "177:130": {
@@ -334,7 +382,9 @@
     },
     "class_type": "LTXVSeparateAVLatent",
     "_meta": {
-      "title": "LTXVSeparateAVLatent"
+      "title": "Separate AV Latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:132": {
@@ -350,7 +400,9 @@
     },
     "class_type": "LTXVConcatAVLatent",
     "_meta": {
-      "title": "LTXVConcatAVLatent"
+      "title": "Concat AV Latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:113": {
@@ -359,7 +411,9 @@
     },
     "class_type": "PrimitiveInt",
     "_meta": {
-      "title": "Frame Count"
+      "title": "Frame Count",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:106": {
@@ -368,7 +422,9 @@
     },
     "class_type": "PrimitiveInt",
     "_meta": {
-      "title": "Frame Rate (Int)"
+      "title": "Frame Rate (Int)",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:112": {
@@ -377,7 +433,9 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Frame Rate (Float)"
+      "title": "Frame Rate (Float)",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:131": {
@@ -389,7 +447,9 @@
     },
     "class_type": "EmptyImage",
     "_meta": {
-      "title": "Empty Image"
+      "title": "Empty Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:122": {
@@ -401,16 +461,20 @@
     },
     "class_type": "GetImageSize",
     "_meta": {
-      "title": "Get Image Size"
+      "title": "Get Image Size",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:109": {
     "inputs": {
-      "value": ""
+      "value": "text"
     },
     "class_type": "PrimitiveStringMultiline",
     "_meta": {
-      "title": "Positive prompt"
+      "title": "Positive prompt",
+      "cnr_id": "comfy-core",
+      "ver": "0.5.1"
     }
   },
   "177:125": {
@@ -438,7 +502,9 @@
     },
     "class_type": "SamplerCustomAdvanced",
     "_meta": {
-      "title": "SamplerCustomAdvanced"
+      "title": "SamplerCustomAdvanced",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:134": {
@@ -466,7 +532,9 @@
     },
     "class_type": "SamplerCustomAdvanced",
     "_meta": {
-      "title": "SamplerCustomAdvanced"
+      "title": "SamplerCustomAdvanced",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.71"
     }
   },
   "177:110": {
@@ -475,7 +543,9 @@
     },
     "class_type": "LatentUpscaleModelLoader",
     "_meta": {
-      "title": "Load Latent Upscale Model"
+      "title": "Load Latent Upscale Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.7.0"
     }
   },
   "177:111": {
@@ -486,7 +556,9 @@
     },
     "class_type": "LTXAVTextEncoderLoader",
     "_meta": {
-      "title": "Load LTXV Audio Text Encoder"
+      "title": "Load LTXV Audio Text Encoder",
+      "cnr_id": "comfy-core",
+      "ver": "0.7.0"
     }
   }
 }

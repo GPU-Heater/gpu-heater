@@ -1,14 +1,120 @@
 {
   "1": {
     "inputs": {
-      "ckpt_name": "hunyuan_3d_v2.1.safetensors"
+      "unet_name": "flux-2-klein-base-9b_int8_convrot.safetensors",
+      "weight_dtype": "default"
     },
-    "class_type": "ImageOnlyCheckpointLoader",
+    "class_type": "UNETLoader",
     "_meta": {
-      "title": "Load Checkpoint Image Only (img2vid model)"
+      "title": "Load Diffusion Model"
     }
   },
-  "2": {
+  "3": {
+    "inputs": {
+      "selection": "sla",
+      "selection.keep_percent": 20,
+      "start_percent": 0,
+      "end_percent": 1,
+      "dense_blocks": "",
+      "min_tokens": 12288,
+      "extra_tokens": 256,
+      "sink_conditioning": "exact_kv_and_rows",
+      "verbose": false,
+      "model": [
+        "1",
+        0
+      ]
+    },
+    "class_type": "BlockSparseAttention",
+    "_meta": {
+      "title": "Model Sparse Attention"
+    }
+  },
+  "4": {
+    "inputs": {
+      "lora_name": "ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors",
+      "strength_model": 1,
+      "model": [
+        "105",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
+    }
+  },
+  "5": {
+    "inputs": {
+      "lora_name": "ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors",
+      "strength_model": 1,
+      "model": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
+    }
+  },
+  "7": {
+    "inputs": {
+      "conditioning_name": "flux-2-klein-9b_empty_prompt.safetensors"
+    },
+    "class_type": "ConditioningLoader",
+    "_meta": {
+      "title": "Load Conditioning"
+    }
+  },
+  "8": {
+    "inputs": {
+      "vae_name": "ultratex_flux2_vae_fp32.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "11": {
+    "inputs": {
+      "model_3d": [
+        "253",
+        0
+      ]
+    },
+    "class_type": "Get3DComponents",
+    "_meta": {
+      "title": "Get 3D Components"
+    }
+  },
+  "13": {
+    "inputs": {
+      "mode": "world normal",
+      "width": [
+        "233:90",
+        0
+      ],
+      "height": [
+        "233:90",
+        0
+      ],
+      "background": "#ffffff",
+      "mesh": [
+        "11",
+        0
+      ],
+      "camera_info": [
+        "18",
+        0
+      ]
+    },
+    "class_type": "RenderMesh",
+    "_meta": {
+      "title": "Render Mesh"
+    }
+  },
+  "14": {
     "inputs": {
       "image": "gpu-heater.png"
     },
@@ -17,63 +123,94 @@
       "title": "Load Image"
     }
   },
-  "3": {
+  "16": {
     "inputs": {
-      "shift": 1,
-      "model": [
-        "1",
+      "extra_views": "off",
+      "conditioning": [
+        "7",
+        0
+      ],
+      "vae": [
+        "8",
+        0
+      ],
+      "normals": [
+        "209",
+        0
+      ],
+      "masks": [
+        "210",
+        0
+      ],
+      "reference": [
+        "242",
+        0
+      ],
+      "reference_mask": [
+        "202",
         0
       ]
     },
-    "class_type": "ModelSamplingAuraFlow",
+    "class_type": "UltraTexConditioning",
     "_meta": {
-      "title": "ModelSamplingAuraFlow"
+      "title": "UltraTex Conditioning"
     }
   },
-  "4": {
+  "17": {
     "inputs": {
-      "resolution": 4096,
-      "batch_size": 1
-    },
-    "class_type": "EmptyLatentHunyuan3Dv2",
-    "_meta": {
-      "title": "EmptyLatentHunyuan3Dv2"
-    }
-  },
-  "6": {
-    "inputs": {
-      "clip_vision_output": [
-        "13",
+      "width": [
+        "233:90",
         0
+      ],
+      "height": [
+        "233:90",
+        0
+      ],
+      "batch_size": 6
+    },
+    "class_type": "EmptyFlux2LatentImage",
+    "_meta": {
+      "title": "Empty Flux 2 Latent"
+    }
+  },
+  "18": {
+    "inputs": {
+      "count": 4,
+      "yaw": 360,
+      "pitch": 0,
+      "poles": "top and bottom",
+      "camera_info": [
+        "253",
+        2
       ]
     },
-    "class_type": "Hunyuan3Dv2Conditioning",
+    "class_type": "CreateCameraOrbit",
     "_meta": {
-      "title": "Hunyuan3Dv2Conditioning"
+      "title": "Create Camera Orbit"
     }
   },
-  "7": {
+  "20": {
     "inputs": {
-      "seed": 425492616074250,
-      "steps": 30,
-      "cfg": 5,
+      "seed": 1,
+      "steps": 4,
+      "cfg": 1,
       "sampler_name": "euler",
-      "scheduler": "normal",
+      "scheduler": "simple",
       "denoise": 1,
       "model": [
-        "3",
+        "4",
         0
       ],
       "positive": [
-        "6",
+        "16",
         0
       ],
       "negative": [
-        "6",
-        1
+        "16",
+        0
       ],
       "latent_image": [
-        "4",
+        "17",
         0
       ]
     },
@@ -82,44 +219,150 @@
       "title": "KSampler"
     }
   },
-  "8": {
+  "21": {
     "inputs": {
-      "num_chunks": 8000,
-      "octree_resolution": 256,
       "samples": [
-        "7",
+        "20",
         0
       ],
       "vae": [
-        "1",
-        2
-      ]
-    },
-    "class_type": "VAEDecodeHunyuan3D",
-    "_meta": {
-      "title": "VAEDecodeHunyuan3D"
-    }
-  },
-  "9": {
-    "inputs": {
-      "algorithm": "surface net",
-      "threshold": 0.6,
-      "voxel": [
         "8",
         0
       ]
     },
-    "class_type": "VoxelToMesh",
+    "class_type": "VAEDecode",
     "_meta": {
-      "title": "Voxel to Mesh"
+      "title": "VAE Decode"
     }
   },
-  "10": {
+  "22": {
     "inputs": {
-      "filename_prefix": "3dmesh",
+      "resolution": [
+        "233:93",
+        0
+      ],
+      "blend_exponent": 4,
+      "fill_unseen": true,
+      "mesh": [
+        "252:258",
+        0
+      ],
+      "images": [
+        "21",
+        0
+      ],
+      "camera_info": [
+        "18",
+        0
+      ]
+    },
+    "class_type": "BakeTextureFromViews",
+    "_meta": {
+      "title": "Bake Texture From Views"
+    }
+  },
+  "60": {
+    "inputs": {
+      "seed": 4,
+      "steps": 8,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "5",
+        0
+      ],
+      "positive": [
+        "16",
+        0
+      ],
+      "negative": [
+        "16",
+        0
+      ],
+      "latent_image": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "61": {
+    "inputs": {
+      "samples": [
+        "60",
+        0
+      ],
+      "vae": [
+        "8",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "62": {
+    "inputs": {
+      "resolution": [
+        "233:93",
+        0
+      ],
+      "blend_exponent": 4,
+      "fill_unseen": true,
+      "mesh": [
+        "252:258",
+        0
+      ],
+      "images": [
+        "61",
+        0
+      ],
+      "camera_info": [
+        "18",
+        0
+      ]
+    },
+    "class_type": "BakeTextureFromViews",
+    "_meta": {
+      "title": "Bake Texture From Views"
+    }
+  },
+  "80": {
+    "inputs": {
+      "mesh": [
+        "252:258",
+        0
+      ],
+      "base_color": [
+        "228",
+        0
+      ],
+      "metallic": [
+        "231",
+        0
+      ],
+      "roughness": [
+        "230",
+        0
+      ]
+    },
+    "class_type": "ApplyTextureToMesh",
+    "_meta": {
+      "title": "Apply Texture to Mesh"
+    }
+  },
+  "81": {
+    "inputs": {
+      "filename_prefix": "mesh",
       "image": "",
       "mesh": [
-        "9",
+        "80",
         0
       ]
     },
@@ -128,21 +371,409 @@
       "title": "Save 3D Model"
     }
   },
-  "13": {
+  "105": {
+    "inputs": {
+      "lora_name": "flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors",
+      "strength_model": 0.5,
+      "model": [
+        "3",
+        0
+      ]
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "Load LoRA"
+    }
+  },
+  "200": {
+    "inputs": {
+      "resolution": 1024,
+      "bg_removal_model": [
+        "201",
+        0
+      ],
+      "image": [
+        "242",
+        0
+      ]
+    },
+    "class_type": "RemoveBackground",
+    "_meta": {
+      "title": "Remove Background"
+    }
+  },
+  "201": {
+    "inputs": {
+      "bg_removal_name": "birefnet.safetensors"
+    },
+    "class_type": "LoadBackgroundRemovalModel",
+    "_meta": {
+      "title": "Load Background Removal Model"
+    }
+  },
+  "202": {
+    "inputs": {
+      "mask": [
+        "200",
+        0
+      ]
+    },
+    "class_type": "MaskPreview",
+    "_meta": {
+      "title": "Preview Mask"
+    }
+  },
+  "209": {
+    "inputs": {
+      "images": [
+        "13",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Preview Image"
+    }
+  },
+  "210": {
+    "inputs": {
+      "mask": [
+        "13",
+        1
+      ]
+    },
+    "class_type": "MaskPreview",
+    "_meta": {
+      "title": "Preview Mask"
+    }
+  },
+  "223": {
+    "inputs": {
+      "image": [
+        "62",
+        0
+      ]
+    },
+    "class_type": "SplitImageChannels",
+    "_meta": {
+      "title": "Split Image Channels"
+    }
+  },
+  "228": {
+    "inputs": {
+      "filename_prefix": "3d/ultratex_texture_3d_model_albedo",
+      "format": "png",
+      "format.bit_depth": "8-bit",
+      "format.input_color_space": "sRGB",
+      "format.channels": "auto",
+      "images": [
+        "22",
+        0
+      ]
+    },
+    "class_type": "SaveImageAdvanced",
+    "_meta": {
+      "title": "Save Albedo"
+    }
+  },
+  "230": {
+    "inputs": {
+      "filename_prefix": "3d/ultratex_texture_3d_model_roughness",
+      "format": "png",
+      "format.bit_depth": "8-bit",
+      "format.input_color_space": "sRGB",
+      "format.channels": "grayscale (1 channel)",
+      "images": [
+        "223",
+        1
+      ]
+    },
+    "class_type": "SaveImageAdvanced",
+    "_meta": {
+      "title": "Save Roughness"
+    }
+  },
+  "231": {
+    "inputs": {
+      "filename_prefix": "3d/ultratex_texture_3d_model_metallic",
+      "format": "png",
+      "format.bit_depth": "8-bit",
+      "format.input_color_space": "sRGB",
+      "format.channels": "grayscale (1 channel)",
+      "images": [
+        "223",
+        2
+      ]
+    },
+    "class_type": "SaveImageAdvanced",
+    "_meta": {
+      "title": "Save Metallic"
+    }
+  },
+  "242": {
+    "inputs": {
+      "target_width": [
+        "233:90",
+        0
+      ],
+      "target_height": [
+        "233:90",
+        0
+      ],
+      "padding_color": "white",
+      "interpolation": "area",
+      "image": [
+        "14",
+        0
+      ]
+    },
+    "class_type": "ResizeAndPadImage",
+    "_meta": {
+      "title": "Resize And Pad Image"
+    }
+  },
+  "253": {
+    "inputs": {
+      "filename_prefix": "3d/ComfyUI",
+      "viewport_state": {
+        "image": "",
+        "mask": "",
+        "normal": "",
+        "camera_info": {
+          "position": {
+            "x": 2.045343202632406,
+            "y": 1.6932264858956532,
+            "z": 1.7632968956804624
+          },
+          "target": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "zoom": 1,
+          "cameraType": "perspective",
+          "quaternion": {
+            "x": -0.2512551950600006,
+            "y": 0.4003354715679992,
+            "z": 0.11512716644542192,
+            "w": 0.8736979298968477
+          },
+          "fov": 35,
+          "aspect": 1,
+          "near": 0.01,
+          "far": 10000,
+          "frustum": {
+            "left": -5,
+            "right": 5,
+            "top": 5,
+            "bottom": -5
+          }
+        },
+        "recording": "",
+        "model_3d_info": []
+      },
+      "width": [
+        "233:90",
+        0
+      ],
+      "height": [
+        "233:93",
+        0
+      ],
+      "model_3d": [
+        "252:257",
+        0
+      ]
+    },
+    "class_type": "Save3DAdvanced",
+    "_meta": {
+      "title": "Save 3D (Advanced)"
+    }
+  },
+  "233:90": {
+    "inputs": {
+      "value": 1024
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Rendered Mesh Resolution"
+    }
+  },
+  "233:93": {
+    "inputs": {
+      "value": 4096
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Texture Resolution"
+    }
+  },
+  "252:246": {
     "inputs": {
       "crop": "none",
       "clip_vision": [
-        "1",
+        "252:248",
         1
       ],
       "image": [
-        "2",
+        "14",
         0
       ]
     },
     "class_type": "CLIPVisionEncode",
     "_meta": {
-      "title": "CLIP Vision Encode"
+      "title": "CLIP Vision Encode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:247": {
+    "inputs": {
+      "shift": 1,
+      "sampling": "flow",
+      "model": [
+        "252:248",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingAuraFlow",
+    "_meta": {
+      "title": "ModelSamplingAuraFlow",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:248": {
+    "inputs": {
+      "ckpt_name": "hunyuan_3d_v2.1.safetensors"
+    },
+    "class_type": "ImageOnlyCheckpointLoader",
+    "_meta": {
+      "title": "Load Checkpoint Image Only (img2vid model)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:249": {
+    "inputs": {
+      "seed": 936500371879669,
+      "steps": 30,
+      "cfg": 5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1,
+      "model": [
+        "252:247",
+        0
+      ],
+      "positive": [
+        "252:6",
+        0
+      ],
+      "negative": [
+        "252:6",
+        1
+      ],
+      "latent_image": [
+        "252:251",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:6": {
+    "inputs": {
+      "clip_vision_output": [
+        "252:246",
+        0
+      ]
+    },
+    "class_type": "Hunyuan3Dv2Conditioning",
+    "_meta": {
+      "title": "Hunyuan3Dv2Conditioning",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:250": {
+    "inputs": {
+      "num_chunks": 8000,
+      "octree_resolution": 256,
+      "samples": [
+        "252:249",
+        0
+      ],
+      "vae": [
+        "252:248",
+        2
+      ]
+    },
+    "class_type": "VAEDecodeHunyuan3D",
+    "_meta": {
+      "title": "Hunyuan 3D VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:251": {
+    "inputs": {
+      "resolution": 4096,
+      "batch_size": 1
+    },
+    "class_type": "EmptyLatentHunyuan3Dv2",
+    "_meta": {
+      "title": "Empty Hunyuan 3D v2 Latent",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:9": {
+    "inputs": {
+      "algorithm": "surface net",
+      "threshold": 0.6,
+      "voxel": [
+        "252:250",
+        0
+      ]
+    },
+    "class_type": "VoxelToMesh",
+    "_meta": {
+      "title": "Voxel to Mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.59"
+    }
+  },
+  "252:257": {
+    "inputs": {
+      "mesh": [
+        "252:9",
+        0
+      ]
+    },
+    "class_type": "MeshToFile3D",
+    "_meta": {
+      "title": "Create 3D File (from Mesh)"
+    }
+  },
+  "252:258": {
+    "inputs": {
+      "segmenter": "pec",
+      "resolution": 1024,
+      "padding": 1,
+      "weld_distance": 0,
+      "mesh": [
+        "252:9",
+        0
+      ]
+    },
+    "class_type": "UnwrapMesh",
+    "_meta": {
+      "title": "Unwrap Mesh UVs"
     }
   }
 }

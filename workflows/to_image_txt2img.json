@@ -9,7 +9,9 @@
     },
     "class_type": "SaveImage",
     "_meta": {
-      "title": "Save Image"
+      "title": "Save Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:219": {
@@ -20,7 +22,9 @@
     },
     "class_type": "CLIPLoader",
     "_meta": {
-      "title": "Load CLIP"
+      "title": "Load CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:220": {
@@ -29,12 +33,15 @@
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "Load VAE"
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:222": {
     "inputs": {
       "shift": 3.1000000000000005,
+      "sampling": "flow",
       "model": [
         "238:233",
         0
@@ -42,7 +49,9 @@
     },
     "class_type": "ModelSamplingAuraFlow",
     "_meta": {
-      "title": "ModelSamplingAuraFlow"
+      "title": "ModelSamplingAuraFlow",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:226": {
@@ -52,7 +61,9 @@
     },
     "class_type": "UNETLoader",
     "_meta": {
-      "title": "Load Diffusion Model"
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:227": {
@@ -65,7 +76,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Positive Prompt)"
+      "title": "CLIP Text Encode (Positive Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:228": {
@@ -78,7 +91,9 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Negative Prompt)"
+      "title": "CLIP Text Encode (Negative Prompt)",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:231": {
@@ -94,7 +109,9 @@
     },
     "class_type": "VAEDecode",
     "_meta": {
-      "title": "VAE Decode"
+      "title": "VAE Decode",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:232": {
@@ -105,7 +122,9 @@
     },
     "class_type": "EmptySD3LatentImage",
     "_meta": {
-      "title": "EmptySD3LatentImage"
+      "title": "EmptySD3LatentImage",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:230": {
@@ -141,7 +160,9 @@
     },
     "class_type": "KSampler",
     "_meta": {
-      "title": "KSampler"
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.48"
     }
   },
   "238:224": {
@@ -150,7 +171,9 @@
     },
     "class_type": "PrimitiveInt",
     "_meta": {
-      "title": "Int (Steps)"
+      "title": "Int (Steps)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:223": {
@@ -159,7 +182,9 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Float (CFG)"
+      "title": "Float (CFG)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:229": {
@@ -168,7 +193,9 @@
     },
     "class_type": "PrimitiveBoolean",
     "_meta": {
-      "title": "Enable 4 Steps LoRA?"
+      "title": "Enable 4 Steps LoRA?",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:225": {
@@ -177,7 +204,9 @@
     },
     "class_type": "PrimitiveInt",
     "_meta": {
-      "title": "Int (Steps)"
+      "title": "Int (Steps)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:218": {
@@ -186,7 +215,9 @@
     },
     "class_type": "PrimitiveFloat",
     "_meta": {
-      "title": "Float (CFG)"
+      "title": "Float (CFG)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:221": {
@@ -200,7 +231,9 @@
     },
     "class_type": "LoraLoaderModelOnly",
     "_meta": {
-      "title": "Load LoRA"
+      "title": "Load LoRA",
+      "cnr_id": "comfy-core",
+      "ver": "0.3.49"
     }
   },
   "238:233": {
@@ -220,7 +253,9 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Switch (model)"
+      "title": "Switch (model)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:240": {
@@ -240,7 +275,9 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Switch (steps)"
+      "title": "Switch (steps)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   },
   "238:243": {
@@ -260,7 +297,9 @@
     },
     "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Switch (cfg)"
+      "title": "Switch (cfg)",
+      "cnr_id": "comfy-core",
+      "ver": "0.12.3"
     }
   }
 }
