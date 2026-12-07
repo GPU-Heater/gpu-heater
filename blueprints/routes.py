@@ -28,7 +28,7 @@ from blueprints.pdf_service import export_chat_pdf_buffer, create_document_pdf
 from blueprints.knowledge_base import add_document_to_db, search_knowledge_base, get_all_sources, delete_document_by_source, get_document_content
 from blueprints.archive_service import extract_and_analyze_archive, ARCHIVE_EXTS
 from blueprints.archive_search import search_archive
-from blueprints.profile_manager import get_profiles, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
+from blueprints.profile_manager import get_profiles, get_profile_password_hash, verify_profile_password, set_profile_password, delete_profile, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
 from blueprints.ai_context import build_ai_context, build_ollama_options
 
 main_bp = Blueprint('main', __name__)
@@ -48,6 +48,22 @@ def activate_request_profile():
 
     g.active_profile_id = profile_id
     g._heater_profile_token = set_active_profile(profile_id)
+
+    path = request.path
+    profile_discovery = path == "/api/profiles" and request.method == "GET"
+    allowed_while_locked = (
+        path == "/"
+        or path.startswith("/static/")
+        or profile_discovery
+        or path == "/api/profiles/switch"
+    )
+    password_hash = get_profile_password_hash(profile_id)
+    if password_hash and session.get("unlocked_profile_id") != profile_id and not allowed_while_locked:
+        return jsonify({
+            "success": False,
+            "error": "This profile is locked.",
+            "code": "profile_locked"
+        }), 423
 
 
 @main_bp.teardown_app_request
@@ -180,7 +196,6 @@ def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_pre
         task_queues.pop(chat_id, None)
 
 def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None, profile_id="default"):
-    """Run generation with an immutable profile snapshot, independent of thread context."""
     with use_profile(profile_id):
         return _run_generation_task_in_active_profile(
             chat_id, messages_for_ollama, num_predict, num_ctx, action,
@@ -440,14 +455,30 @@ def system_status():
 @main_bp.route("/api/profiles", methods=["GET", "POST"])
 def manage_profiles():
     if request.method == "GET":
-        return jsonify({"profiles": get_profiles(), "active_profile": get_active_profile_id()})
+        public_profiles = [
+            {
+                "id": item.get("id"),
+                "name": item.get("name") or item.get("id"),
+                "created_at": item.get("created_at"),
+                "has_password": bool(item.get("password_hash"))
+            }
+            for item in get_profiles()
+        ]
+        return jsonify({
+            "profiles": public_profiles,
+            "active_profile": get_active_profile_id()
+        })
 
     data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()
+    password = str(data.get("password") or "")
+    confirm_password = str(data.get("confirm_password") or "")
+    if password and password != confirm_password:
+        return jsonify({"success": False, "error": "Profile passwords do not match."}), 400
     try:
-        profile_id = create_profile(data.get("name", ""))
+        profile_id = create_profile(name, password=password or None)
         with use_profile(profile_id):
             init_db()
-            # Create all profile-owned runtime folders on creation.
             for folder_getter in (get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder):
                 folder_getter()
         return jsonify({"success": True, "profile_id": profile_id})
@@ -476,15 +507,25 @@ def switch_profile():
             "error": "Profile not found."
         }), 404
 
+    password_hash = get_profile_password_hash(profile_id)
+    already_unlocked = session.get("unlocked_profile_id") == profile_id
+    if password_hash and not already_unlocked:
+        if not verify_profile_password(profile_id, data.get("password", "")):
+            return jsonify({
+                "success": False,
+                "error": "Incorrect profile password.",
+                "code": "password_required"
+            }), 401
+
     with use_profile(profile_id):
         init_db()
 
     session["active_profile"] = profile_id
+    session["unlocked_profile_id"] = profile_id
     session.modified = True
 
     old_token = getattr(g, "_heater_profile_token", None)
     reset_active_profile(old_token)
-
     g._heater_profile_token = set_active_profile(profile_id)
     g.active_profile_id = profile_id
 
@@ -492,6 +533,76 @@ def switch_profile():
         "success": True,
         "active_profile": profile_id
     })
+
+
+@main_bp.route("/api/profiles/delete", methods=["POST"])
+def remove_profile():
+    global is_system_busy
+    data = request.get_json(silent=True) or {}
+    profile_id = str(data.get("profile_id", "")).strip()
+
+    if not profile_id or profile_id != get_active_profile_id():
+        return jsonify({
+            "success": False,
+            "error": "Only the active profile can be deleted from its own settings."
+        }), 403
+
+    if profile_id == get_active_profile_id() and is_system_busy:
+        return jsonify({"success": False, "error": "An active process is running."}), 409
+
+    if profile_id == get_active_profile_id():
+        default_password_hash = get_profile_password_hash("default")
+        if default_password_hash and session.get("unlocked_profile_id") != "default":
+            if not verify_profile_password("default", data.get("fallback_password", "")):
+                return jsonify({
+                    "success": False,
+                    "error": "The default profile is password protected.",
+                    "code": "default_password_required"
+                }), 401
+
+        with use_profile("default"):
+            init_db()
+        session["active_profile"] = "default"
+        session["unlocked_profile_id"] = "default"
+        session.modified = True
+        old_token = getattr(g, "_heater_profile_token", None)
+        reset_active_profile(old_token)
+        g._heater_profile_token = set_active_profile("default")
+        g.active_profile_id = "default"
+
+    try:
+        delete_profile(profile_id)
+        return jsonify({
+            "success": True,
+            "active_profile": get_active_profile_id()
+        })
+    except ValueError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 500
+
+
+@main_bp.route("/api/profiles/password", methods=["POST"])
+def update_profile_password():
+    data = request.get_json(silent=True) or {}
+    profile_id = get_active_profile_id()
+    remove_password = data.get("remove") is True
+    password = str(data.get("password") or "")
+    confirm_password = str(data.get("confirm_password") or "")
+
+    if remove_password:
+        set_profile_password(profile_id, None)
+        session["unlocked_profile_id"] = profile_id
+        return jsonify({"success": True, "has_password": False})
+
+    if not password or len(password) < 4:
+        return jsonify({"success": False, "error": "Profile password must be at least 4 characters."}), 400
+    if password != confirm_password:
+        return jsonify({"success": False, "error": "Profile passwords do not match."}), 400
+
+    set_profile_password(profile_id, password)
+    session["unlocked_profile_id"] = profile_id
+    return jsonify({"success": True, "has_password": True})
 
 
 @main_bp.route("/")

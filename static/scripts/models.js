@@ -112,6 +112,7 @@ async function fetchSettings() {
     }
     
     await loadAvailableVoices(data.tts_voice);
+    await loadCurrentProfilePasswordState();
 }
 
 async function loadAvailableVoices(selectedVoice) {
@@ -142,7 +143,7 @@ async function uploadVoiceFile(input) {
     input.value = '';
 }
 
-function openSettings() { fetchSettings(); document.getElementById('settingsModal').style.display = 'flex'; }
+function openSettings() { document.getElementById('settingsModal').style.display = 'flex'; fetchSettings(); }
 function closeSettings() { document.getElementById('settingsModal').style.display = 'none'; }
 
 async function saveSettings() {
@@ -345,68 +346,391 @@ function cancelOllamaPull() {
     setTimeout(() => { progressContainer.style.display = 'none'; }, 3000);
 }
 
+let profilePasswordPromptResolve = null;
+
+function requestProfilePassword(profileId, errorMessage = '') {
+    const modal = document.getElementById('profilePasswordPromptModal');
+    const input = document.getElementById('profilePasswordPromptInput');
+    const error = document.getElementById('profilePasswordPromptError');
+    if (!modal || !input || !error) return Promise.resolve(null);
+
+    const profileSelect = document.getElementById('profileSelect');
+    const selectedOption = profileSelect
+        ? Array.from(profileSelect.options).find(option => option.value === profileId)
+        : null;
+    const profileName = selectedOption?.textContent || profileId;
+    const title = document.getElementById('profilePasswordPromptTitle');
+    if (title) {
+        const titleText = title.querySelector('span');
+        if (titleText) titleText.textContent = `${t('profile_password_prompt')} (${profileName})`;
+    }
+    input.value = '';
+    error.textContent = errorMessage || '';
+    modal.style.display = 'flex';
+
+    return new Promise(resolve => {
+        profilePasswordPromptResolve = resolve;
+        window.setTimeout(() => input.focus(), 0);
+    });
+}
+
+function finishProfilePasswordPrompt(value) {
+    const modal = document.getElementById('profilePasswordPromptModal');
+    if (modal) modal.style.display = 'none';
+    const input = document.getElementById('profilePasswordPromptInput');
+    if (input) input.value = '';
+    const resolve = profilePasswordPromptResolve;
+    profilePasswordPromptResolve = null;
+    if (resolve) resolve(value);
+}
+
+function submitProfilePasswordPrompt(event) {
+    if (event) event.preventDefault();
+    const input = document.getElementById('profilePasswordPromptInput');
+    const error = document.getElementById('profilePasswordPromptError');
+    const password = input?.value || '';
+    if (!password) {
+        if (error) error.textContent = '';
+        input?.focus();
+        return;
+    }
+    finishProfilePasswordPrompt(password);
+}
+
+function cancelProfilePasswordPrompt() {
+    finishProfilePasswordPrompt(null);
+}
+
+function profileHtmlEscape(value) {
+    return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[char]));
+}
+
 async function loadProfiles() {
     const select = document.getElementById('profileSelect');
-    if (!select) return;
+    if (!select) return true;
+
     try {
         const response = await fetch('/api/profiles');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
+        const profiles = Array.isArray(data.profiles) ? data.profiles : [];
         select.innerHTML = '';
-        (data.profiles || []).forEach(profile => {
+        profiles.forEach(profile => {
             const option = document.createElement('option');
             option.value = profile.id;
             option.textContent = profile.name || profile.id;
             select.appendChild(option);
         });
-        select.value = data.active_profile || 'default';
+
+        const cachedId = localStorage.getItem('heater_last_profile');
+        const cachedExists = profiles.some(profile => profile.id === cachedId);
+        const targetProfile = cachedExists ? cachedId : (data.active_profile || 'default');
+        select.value = targetProfile;
+
+        const switched = await switchProfile(targetProfile, {
+            fromInit: true,
+            previousActive: data.active_profile || 'default',
+            silent: true
+        });
+        if (!switched) return false;
+
+        localStorage.setItem('heater_last_profile', targetProfile);
+        select.value = targetProfile;
+        return true;
     } catch (error) {
         console.error('Could not load profiles:', error);
+        return false;
     }
 }
 
-async function switchProfile(profileId) {
-    if (!profileId) return;
+async function switchProfile(profileId, options = {}) {
+    if (!profileId) return false;
     try {
         if (typeof chatOptionsSaveQueue !== 'undefined') await chatOptionsSaveQueue;
-        const response = await fetch('/api/profiles/switch', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                profile_id: profileId
-            })
-        });
-        const data = await response.json();
-        if (!data.success) {
-            if (response.status === 409) throw new Error(t('profile_busy'));
-            throw new Error(t('profile_switch_failed'));
+
+        let password = options.password;
+        for (let attempt = 0; attempt < 4; attempt++) {
+            const response = await fetch('/api/profiles/switch', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_id: profileId,
+                    ...(password !== undefined && password !== null ? { password } : {})
+                })
+            });
+            const data = await response.json();
+
+            if (response.status === 401 && data.code === 'password_required') {
+                if (attempt === 3) throw new Error(t('profile_password_invalid'));
+                const entered = await requestProfilePassword(
+                    profileId,
+                    attempt > 0 ? t('profile_password_invalid') : ''
+                );
+                if (entered === null) {
+                    if (options.fromInit && profileId !== 'default') {
+                        return await switchProfile('default', {
+                            fromInit: true,
+                            previousActive: profileId,
+                            forceReload: true,
+                            silent: true
+                        });
+                    }
+                    if (!options.fromInit) {
+                        try {
+                            const currentResponse = await fetch('/api/profiles');
+                            const currentData = await currentResponse.json();
+                            const select = document.getElementById('profileSelect');
+                            if (select) select.value = currentData.active_profile || 'default';
+                        } catch (_) {}
+                    }
+                    return false;
+                }
+                password = entered;
+                continue;
+            }
+
+            if (!response.ok || !data.success) {
+                if (response.status === 409) throw new Error(t('profile_busy'));
+                if (response.status === 423) throw new Error(t('profile_locked'));
+                throw new Error(t('profile_switch_failed'));
+            }
+
+            localStorage.setItem('heater_last_profile', profileId);
+            const select = document.getElementById('profileSelect');
+            if (select) select.value = profileId;
+
+            const shouldReload = options.forceReload || (!options.fromInit && true) ||
+                (options.fromInit && profileId !== (options.previousActive || 'default'));
+            if (shouldReload) {
+                window.location.reload();
+                return false;
+            }
+            return true;
         }
-        window.location.reload();
+
+        throw new Error(t('profile_password_invalid'));
     } catch (error) {
-        showToast(error.message || t('profile_switch_failed'), 'warning');
-        await loadProfiles();
+        if (!options.silent) showToast(error.message || t('profile_switch_failed'), 'warning');
+        if (!options.fromInit) {
+            try {
+                const currentResponse = await fetch('/api/profiles');
+                const currentData = await currentResponse.json();
+                const select = document.getElementById('profileSelect');
+                if (select) select.value = currentData.active_profile || 'default';
+            } catch (_) {}
+        }
+        if (options.fromInit && profileId !== 'default') {
+            return await switchProfile('default', {
+                fromInit: true,
+                previousActive: profileId,
+                forceReload: true,
+                silent: true
+            });
+        }
+        return false;
+    }
+}
+
+function openProfileManager() {
+    const modal = document.getElementById('profileManagerModal');
+    if (modal) modal.style.display = 'flex';
+    loadProfileManagerList();
+}
+
+function closeProfileManager() {
+    const modal = document.getElementById('profileManagerModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function loadProfileManagerList() {
+    const list = document.getElementById('profileManagerList');
+    if (!list) return;
+    try {
+        const response = await fetch('/api/profiles');
+        const data = await response.json();
+        const activeId = data.active_profile || 'default';
+        list.innerHTML = '';
+
+        (data.profiles || []).forEach(profile => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-panel);';
+            const profileName = profileHtmlEscape(profile.name || profile.id);
+            const isActive = profile.id === activeId;
+            const status = isActive
+                ? `${t('profile_active_badge')} · ${profile.has_password ? t('profile_password_badge') : t('profile_no_password')}`
+                : (profile.has_password ? t('profile_password_badge') : t('profile_no_password'));
+            row.innerHTML = `
+                <div style="flex:1;min-width:0;">
+                    <div style="font-weight:600;overflow-wrap:anywhere;">${profileName}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">${status}</div>
+                </div>
+                ${profile.id === 'default' ? `<span style="font-size:11px;color:var(--text-muted);">${t('profile_default_badge')}</span>` : ''}
+            `;
+            list.appendChild(row);
+        });
+    } catch (error) {
+        console.error('Could not load profile manager:', error);
+        list.textContent = t('profile_manager_load_failed');
     }
 }
 
 async function createProfile() {
-    const name = window.prompt(t('profile_new_name_prompt'));
-    if (name === null) return;
-    if (!name.trim()) {
+    const nameInput = document.getElementById('newProfileNameInput');
+    const passwordInput = document.getElementById('newProfilePasswordInput');
+    const confirmInput = document.getElementById('newProfilePasswordConfirmInput');
+    const name = nameInput?.value.trim() || '';
+    const password = passwordInput?.value || '';
+    const confirmPassword = confirmInput?.value || '';
+
+    if (!name) {
         showToast(t('profile_name_empty'), 'warning');
+        return;
+    }
+    if (password && password.length < 4) {
+        showToast(t('profile_password_min_length'), 'warning');
+        return;
+    }
+    if ((password || confirmPassword) && password !== confirmPassword) {
+        showToast(t('profile_password_mismatch'), 'warning');
         return;
     }
     try {
         const response = await fetch('/api/profiles', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: name.trim() })
+            body: JSON.stringify({
+                name,
+                password,
+                confirm_password: confirmPassword
+            })
         });
         const data = await response.json();
-        if (!data.success) throw new Error(t('profile_create_failed'));
-        await switchProfile(data.profile_id);
+        if (!response.ok || !data.success) {
+            throw new Error(t('profile_create_failed'));
+        }
+
+        nameInput.value = '';
+        passwordInput.value = '';
+        confirmInput.value = '';
+        closeProfileManager();
+        await switchProfile(data.profile_id, { password });
     } catch (error) {
         showToast(error.message || t('profile_create_failed'), 'warning');
+    }
+}
+
+async function deleteProfile() {
+    try {
+        const profilesResponse = await fetch('/api/profiles');
+        const profilesData = await profilesResponse.json();
+        const profileId = profilesData.active_profile || 'default';
+        if (profileId === 'default') return;
+
+        if (!window.confirm(t('profile_delete_confirm'))) return;
+
+        let fallbackPassword;
+        let response;
+        let data;
+        for (let attempt = 0; attempt < 4; attempt++) {
+            response = await fetch('/api/profiles/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_id: profileId,
+                    ...(fallbackPassword !== undefined ? { fallback_password: fallbackPassword } : {})
+                })
+            });
+            data = await response.json();
+            if (response.status === 401 && data.code === 'default_password_required') {
+                if (attempt === 3) break;
+                fallbackPassword = await requestProfilePassword(
+                    'default',
+                    attempt > 0 ? t('profile_password_invalid') : ''
+                );
+                if (fallbackPassword === null) return;
+                continue;
+            }
+            break;
+        }
+        if (!response?.ok || !data?.success) {
+            if (response?.status === 401) throw new Error(t('profile_password_invalid'));
+            if (response?.status === 409) throw new Error(t('profile_busy'));
+            throw new Error(t('profile_delete_failed'));
+        }
+
+        localStorage.setItem('heater_last_profile', data.active_profile || 'default');
+        window.location.reload();
+    } catch (error) {
+        showToast(error.message || t('profile_delete_failed'), 'warning');
+    }
+}
+
+async function loadCurrentProfilePasswordState() {
+    const state = document.getElementById('profilePasswordState');
+    const passwordInput = document.getElementById('profilePasswordInput');
+    const confirmInput = document.getElementById('profilePasswordConfirmInput');
+    if (!state) return;
+    try {
+        const response = await fetch('/api/profiles');
+        const data = await response.json();
+        const active = (data.profiles || []).find(profile => profile.id === data.active_profile);
+        const hasPassword = !!active?.has_password;
+        state.textContent = hasPassword ? t('profile_password_badge') : t('profile_no_password');
+        const removeButton = document.querySelector('[data-action="remove-password"]');
+        if (removeButton) removeButton.disabled = !hasPassword;
+        const deleteSection = document.getElementById('profileDeleteSection');
+        if (deleteSection) deleteSection.style.display = active && active.id !== 'default' ? 'block' : 'none';
+        if (passwordInput) passwordInput.value = '';
+        if (confirmInput) confirmInput.value = '';
+    } catch (error) {
+        console.error('Could not load active profile security state:', error);
+    }
+}
+
+async function saveProfilePassword() {
+    const password = document.getElementById('profilePasswordInput')?.value || '';
+    const confirmPassword = document.getElementById('profilePasswordConfirmInput')?.value || '';
+    if (password.length < 4) {
+        showToast(t('profile_password_min_length'), 'warning');
+        return;
+    }
+    if (password !== confirmPassword) {
+        showToast(t('profile_password_mismatch'), 'warning');
+        return;
+    }
+    try {
+        const response = await fetch('/api/profiles/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password, confirm_password: confirmPassword })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(t('profile_switch_failed'));
+        showToast(t('profile_password_saved'), 'success');
+        await loadCurrentProfilePasswordState();
+        await loadProfileManagerList();
+    } catch (error) {
+        showToast(error.message || t('profile_switch_failed'), 'warning');
+    }
+}
+
+async function removeProfilePassword() {
+    if (!window.confirm(t('profile_password_remove_confirm'))) return;
+    try {
+        const response = await fetch('/api/profiles/password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ remove: true })
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(t('profile_switch_failed'));
+        showToast(t('profile_password_removed'), 'success');
+        await loadCurrentProfilePasswordState();
+        await loadProfileManagerList();
+    } catch (error) {
+        showToast(error.message || t('profile_switch_failed'), 'warning');
     }
 }

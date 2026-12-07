@@ -98,7 +98,8 @@ async function initApp() {
         });
     }
     
-    await loadProfiles();
+    const profilesReady = await loadProfiles();
+    if (profilesReady === false) return;
     await loadChatOptions();
     await loadChats();
     updateActionOptions('text');
@@ -132,29 +133,27 @@ function changeLanguage(lang) {
     }
 }
 
-function applyTranslations() {
-    document.querySelectorAll('[data-i18n]').forEach(el => {
+function applyTranslationsTo(root = document) {
+    root.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
         el.innerHTML = t(key);
     });
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    root.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
         const key = el.getAttribute('data-i18n-placeholder');
         el.placeholder = t(key);
     });
-    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+    root.querySelectorAll('[data-i18n-title]').forEach(el => {
         const key = el.getAttribute('data-i18n-title');
         el.title = t(key);
     });
-    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+    root.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
         const key = el.getAttribute('data-i18n-aria-label');
         el.setAttribute('aria-label', t(key));
     });
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initApp);
-} else {
-    initApp();
+function applyTranslations() {
+    applyTranslationsTo(document);
 }
 
 function showToast(message, type = 'warning') {

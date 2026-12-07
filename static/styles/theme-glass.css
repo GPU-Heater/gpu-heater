@@ -122,3 +122,12 @@
     border: 1px solid color-mix(in srgb, var(--accent) 70%, white) !important;
     border-top: 1px solid rgba(255, 255, 255, 0.6) !important;
 }
+
+[data-ui-theme="glass"] .btn-danger,
+[data-ui-theme="glass"] .btn-stop {
+    background: 
+        linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 50%),
+        color-mix(in srgb, var(--danger) 50%, transparent) !important;
+    border: 1px solid color-mix(in srgb, var(--danger) 70%, white) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.6) !important;
+}

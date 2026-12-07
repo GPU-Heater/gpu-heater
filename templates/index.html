@@ -42,6 +42,18 @@
 
             <label style="margin-top:14px;"><i class="fas fa-database"></i> <span data-i18n="archive_server_url"></span></label>
             <input type="url" id="archiveReaderUrlInput" class="url-input" placeholder="http://127.0.0.1:5000" style="width:100%;">
+
+            <div class="profile-password-settings" style="margin-top:18px; padding:12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-hover);">
+                <label style="margin:0 0 6px; display:block;"><i class="fas fa-lock"></i> <span data-i18n="profile_password_settings"></span></label>
+                <div id="profilePasswordState" style="font-size:12px; color:var(--text-muted); margin-bottom:8px;"></div>
+                <input type="password" id="profilePasswordInput" class="url-input" autocomplete="new-password" data-i18n-placeholder="profile_password_optional" placeholder="New password (optional)" style="width:100%; margin-bottom:7px;">
+                <input type="password" id="profilePasswordConfirmInput" class="url-input" autocomplete="new-password" data-i18n-placeholder="profile_password_confirm" placeholder="Confirm password" style="width:100%; margin-bottom:8px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="btn-primary btn-compact" onclick="saveProfilePassword()" data-i18n="save_btn" style="width: 32%;"></button>
+                    <button type="button" class="btn-danger btn-compact profile-action-btn" onclick="removeProfilePassword()" data-i18n="profile_password_remove" style="width: 32%;"></button>
+                    <button type="button" class="btn-danger btn-compact profile-action-btn" onclick="deleteProfile()" data-i18n="profile_delete_current" style="width: 32%;"></button>
+                </div>
+            </div>
             
             <label style="margin-top:20px;" data-i18n="ref_voice"></label>
             <div class="flex-row-gap">
@@ -105,6 +117,49 @@
     </div>
 </div>
 
+<div class="modal-overlay" id="profileManagerModal">
+    <div class="modal" style="max-width:520px;">
+        <div class="modal-header">
+            <h3><i class="fas fa-users-cog"></i> <span data-i18n="profile_manager_title"></span></h3>
+            <button class="close-modal" onclick="closeProfileManager()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="modal-body">
+            <div id="profileManagerList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:18px;"></div>
+            <div style="border-top:1px solid var(--border); padding-top:14px;">
+                <label data-i18n="profile_name_label"></label>
+                <input type="text" id="newProfileNameInput" class="url-input" maxlength="48" data-i18n-placeholder="profile_name_label" placeholder="Profile name" style="width:100%;">
+                <label data-i18n="profile_password_optional" style="margin-top:8px;"></label>
+                <input type="password" id="newProfilePasswordInput" class="url-input" autocomplete="new-password" data-i18n-placeholder="profile_password_optional" placeholder="Password (optional)" style="width:100%;">
+                <br><br>
+                <input type="password" id="newProfilePasswordConfirmInput" class="url-input" autocomplete="new-password" data-i18n-placeholder="profile_password_confirm" placeholder="Confirm password" style="width:100%;">
+                <button class="btn-primary" type="button" onclick="createProfile()" style="margin-top:8px;"><i class="fas fa-user-plus"></i> <span data-i18n="create_profile_title"></span></button>
+            </div>
+        </div>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="closeProfileManager()" data-i18n="cancel_btn"></button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="profilePasswordPromptModal" role="dialog" aria-modal="true" aria-labelledby="profilePasswordPromptTitle">
+    <div class="modal" style="max-width:420px;">
+        <div class="modal-header">
+            <h3 id="profilePasswordPromptTitle"><i class="fas fa-lock"></i> <span data-i18n="profile_password_prompt"></span></h3>
+            <button class="close-modal" type="button" onclick="cancelProfilePasswordPrompt()" aria-label="Close"><i class="fas fa-times"></i></button>
+        </div>
+        <form id="profilePasswordPromptForm" onsubmit="submitProfilePasswordPrompt(event)">
+            <div class="modal-body">
+                <input type="password" id="profilePasswordPromptInput" class="url-input" autocomplete="current-password" data-i18n-placeholder="profile_password_prompt" placeholder="Enter profile password" style="width:100%; margin-bottom:8px;">
+                <div id="profilePasswordPromptError" role="alert" aria-live="polite" style="min-height:18px; color:var(--danger); font-size:12px;"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-secondary" type="button" onclick="cancelProfilePasswordPrompt()" data-i18n="cancel_btn"></button>
+                <button class="btn-primary" type="submit" data-i18n="profile_password_continue"></button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="sidebar" id="sidebar">
     <div class="sidebar-header">
         <div class="brand-logo-wrapper">
@@ -118,7 +173,7 @@
         </div>
         <div class="profile-switcher" style="display:flex; gap:6px; align-items:center; margin:10px 0;">
             <select id="profileSelect" class="select-compact" style="flex:1; min-width:0; width:100%;" onchange="switchProfile(this.value)" data-i18n-aria-label="user_profile" aria-label="User profile"></select>
-            <button class="btn-secondary btn-compact" type="button" onclick="createProfile()" data-i18n-title="create_profile_title" data-i18n-aria-label="create_profile_title" title="Create profile" aria-label="Create profile"><i class="fas fa-user-plus"></i></button>
+            <button class="btn-secondary btn-compact" type="button" onclick="openProfileManager()" data-i18n-title="profile_management_button" data-i18n-aria-label="profile_management_button" title="Manage profiles" aria-label="Manage profiles"><i class="fas fa-users-cog"></i></button>
         </div>
         <button class="btn-primary new-chat-btn" onclick="startNewChat()"><i class="fas fa-plus"></i> <span data-i18n="new_chat"></span></button>
         <div class="chat-search-container" style="border-bottom: 1px solid var(--border);">

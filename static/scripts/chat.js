@@ -544,6 +544,7 @@ function renderStreamingMessage(element, fullText, statusHistory = []) {
     }
     
     element.innerHTML = html;
+    if (typeof applyTranslationsTo === 'function') applyTranslationsTo(element);
 
     element.querySelectorAll('pre').forEach(async (block) => {
         const codeEl = block.querySelector('code');

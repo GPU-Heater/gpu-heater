@@ -7,6 +7,7 @@ import threading
 import unicodedata
 import uuid
 from contextlib import contextmanager
+from werkzeug.security import generate_password_hash, check_password_hash
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 USER_ROOT = os.path.join(BASE_DIR, "user")
@@ -171,7 +172,7 @@ def profile_exists(profile_id):
     return any(item.get("id") == safe_profile_id for item in get_profiles())
 
 
-def create_profile(name):
+def create_profile(name, password=None):
     name = str(name or "").strip()
     if not name:
         raise ValueError("Profile name must not empty.")
@@ -187,10 +188,76 @@ def create_profile(name):
     if profile_id == "default" or profile_id in existing_ids:
         profile_id = f"{slug}-{uuid.uuid4().hex[:6]}"
 
-    profiles.append({"id": profile_id, "name": name, "created_at": None})
+    profile_entry = {"id": profile_id, "name": name, "created_at": None}
+    if password:
+        password = str(password)
+        if len(password) < 4:
+            raise ValueError("Profile password must be at least 4 characters.")
+        profile_entry["password_hash"] = generate_password_hash(password, method="pbkdf2:sha256")
+    profiles.append(profile_entry)
     _write_profiles(profiles)
     os.makedirs(get_profile_dir(profile_id), exist_ok=True)
     return profile_id
+
+
+def get_profile(profile_id):
+    raw_profile_id = str(profile_id or "").strip()
+    if not raw_profile_id or _safe_profile_id(raw_profile_id) != raw_profile_id:
+        return None
+    return next((item for item in get_profiles() if item.get("id") == raw_profile_id), None)
+
+
+def get_profile_password_hash(profile_id):
+    profile = get_profile(profile_id)
+    return profile.get("password_hash") if profile else None
+
+
+def verify_profile_password(profile_id, password):
+    password_hash = get_profile_password_hash(profile_id)
+    if not password_hash:
+        return True
+    try:
+        return check_password_hash(password_hash, str(password or ""))
+    except (TypeError, ValueError):
+        return False
+
+
+def set_profile_password(profile_id, password=None):
+    raw_profile_id = str(profile_id or "").strip()
+    if not raw_profile_id or _safe_profile_id(raw_profile_id) != raw_profile_id:
+        raise ValueError("Profile not found.")
+    with _LAYOUT_LOCK:
+        profiles = get_profiles()
+        profile = next((item for item in profiles if item.get("id") == raw_profile_id), None)
+        if profile is None:
+            raise ValueError("Profile not found.")
+        if password:
+            password = str(password)
+            if len(password) < 4:
+                raise ValueError("Profile password must be at least 4 characters.")
+            profile["password_hash"] = generate_password_hash(password, method="pbkdf2:sha256")
+        else:
+            profile.pop("password_hash", None)
+        _write_profiles(profiles)
+    return bool(password)
+
+
+def delete_profile(profile_id):
+    raw_profile_id = str(profile_id or "").strip()
+    if not raw_profile_id or _safe_profile_id(raw_profile_id) != raw_profile_id:
+        raise ValueError("Profile not found.")
+    if raw_profile_id == "default":
+        raise ValueError("The default profile cannot be deleted.")
+
+    with _LAYOUT_LOCK:
+        profiles = get_profiles()
+        if not any(item.get("id") == raw_profile_id for item in profiles):
+            raise ValueError("Profile not found.")
+        _write_profiles([item for item in profiles if item.get("id") != raw_profile_id])
+        profile_path = os.path.join(PROFILE_DATA_ROOT, raw_profile_id)
+        if os.path.isdir(profile_path):
+            shutil.rmtree(profile_path, ignore_errors=False)
+    return True
 
 
 def get_profile_dir(profile_id=None):

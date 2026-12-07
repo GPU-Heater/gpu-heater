@@ -205,6 +205,21 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
                                 
                                 serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
                                 
+                                if action == "to 3d model":
+                                    lowered_name = str(filename or "").lower()
+                                    if ext.lower() == ".glb":
+                                        media_elements.append(
+                                            f'<div class="glb-download-card" style="margin-top:12px; padding:14px; background:rgba(255,255,255,0.05); border-radius:8px; border:1px solid var(--accent);">'
+                                            f'<i class="fas fa-cube" style="color:var(--accent); margin-right:8px;"></i><b><span data-i18n="three_d_model_ready">3D Model (GLB)</span></b> '
+                                            f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-flex; align-items:center; gap:6px; margin-left:10px; text-decoration:none;">'
+                                            f'<i class="fas fa-download"></i> <span data-i18n="download_glb">Download GLB</span></a></div>'
+                                        )
+                                        continue
+                                    if any(marker in lowered_name for marker in (
+                                        "ultratex_texture_3d_model", "albedo", "roughness", "metallic"
+                                    )):
+                                        continue
+
                                 if ext in ['.mp4', '.webm', '.mov']:
                                     media_elements.append(
                                         f'<div style="margin-top:10px;">'
@@ -252,18 +267,25 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
                                 
                     if "mesh" in node_output:
                         for m in node_output["mesh"]:
-                            if m.get("type", "output") == "output":
-                                filename = m.get("filename")
-                                subfolder = m.get("subfolder", "")
-                                folder_type = m.get("type", "output")
-                                
-                                serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
-                                media_elements.append(
-                                    f'<div style="margin-top:10px; padding:15px; background:rgba(255,255,255,0.05); border-radius:8px; border:1px solid var(--accent);">'
-                                    f'<i class="fas fa-cube" style="color:var(--accent); margin-right:8px;"></i> <b>3D Model Ready:</b> '
-                                    f'<a href="{serve_url}" target="_blank" download style="color:var(--accent); text-decoration:underline;">Download Model</a>'
-                                    f'</div>'
-                                )
+                            filename = m.get("filename")
+                            if m.get("type", "output") != "output" and not (
+                                action == "to 3d model" and str(filename or "").lower().endswith(".glb")
+                            ):
+                                continue
+                            subfolder = m.get("subfolder", "")
+                            folder_type = m.get("type", "output")
+
+                            serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
+                            if action == "to 3d model" and ext.lower() != ".glb":
+                                continue
+                            model_label = "3D Model (GLB)" if ext.lower() == ".glb" else "3D Model Ready"
+                            download_label = "Download GLB" if ext.lower() == ".glb" else "Download Model"
+                            media_elements.append(
+                                f'<div class="glb-download-card" style="margin-top:10px; padding:15px; background:rgba(255,255,255,0.05); border-radius:8px; border:1px solid var(--accent);">'
+                                f'<i class="fas fa-cube" style="color:var(--accent); margin-right:8px;"></i> <b><span data-i18n="three_d_model_ready">{model_label}</span>:</b> '
+                                f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-flex; align-items:center; gap:6px; margin-left:8px; text-decoration:none;">'
+                                f'<i class="fas fa-download"></i> <span data-i18n="download_glb">{download_label}</span></a></div>'
+                            )
 
                 if media_elements:
                     prompt_info = f"*Prompt:* `{enhanced_prompt}`\n\n" if enhanced_prompt else ""
