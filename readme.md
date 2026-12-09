@@ -248,12 +248,3 @@ The following licenses apply to the referenced models and components:
 * Some models may have additional restrictions regarding commercial use, redistribution, geographical availability, or derivative works.
 
 For complete and up-to-date licensing information, always refer to the original model repositories and their accompanying license documents.
-
-```
-
-### Yapılan Güncellemeler:
-* **Menü ve Depolama Tablosu:** Yeni kategori isimleri (`Text to Image`, `Image to Image / Outpaint`) ve güncel dosya boyutları (`34.9 GB`, `29.4 GB`, `32.4 GB`, `13.9 GB`, `20.0 GB` -> toplam `130.6 GB` model + `~14.9 GB` temel kurulum = `~145.5 GB`) eklendi[cite: 3, 5].
-* **Model Referans Tablosu:** Kaldırılan eski modeller (`ControlNet Union`, `sam3.1`, `removal_timestep` vb.) çıkarılıp 23 güncel modelin tamamı doğru `ComfyUI/models/` alt dizinleriyle tabloya işlendi[cite: 3, 5].
-* **Lisans Tablosu Genişletildi:** Yeni eklenen tüm modellerin (UltraTex / FLUX.2 Klein 9B, BiRefNet, Qwen 3.5 / Qwen-Image 2512, Qwen Lightning, FLUX.1 Kontext Dev, OneReward, CLIP-L / T5-XXL, Gemma 3 12B) orijinal lisansları ve depoları eklendi.
-
-```
