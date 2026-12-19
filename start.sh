@@ -19,6 +19,13 @@ export TRANSFORMERS_OFFLINE=1
 
 mkdir -p "$HF_HOME" "$TORCH_HOME"
 
+if [ -d "./venv" ]; then
+    if ! ./venv/bin/python -c "import sys; sys.exit(0 if sys.version_info[:2]==(3,11) else 1)" >/dev/null 2>&1 || [ ! -f "./venv/.gpu_heater_ready" ]; then
+        echo -e "${YELLOW}Existing venv is not a complete Python 3.11 environment. Removing venv...${RESET}"
+        rm -rf ./venv
+    fi
+fi
+
 if [ ! -f "./venv/bin/python" ]; then
     echo -e "${CYAN}=========================================${RESET}"
     echo -e "${CYAN}           GPU-Heater Setup              ${RESET}"
@@ -39,14 +46,12 @@ if [ ! -f "./venv/bin/python" ]; then
     find_python() {
         for candidate in \
             "$(brew --prefix python@3.11 2>/dev/null)/bin/python3.11" \
-            "$(brew --prefix python@3.12 2>/dev/null)/bin/python3.12" \
-            "$(brew --prefix python@3.10 2>/dev/null)/bin/python3.10" \
-            python3.11 python3.12 python3.10 python3 python
+            python3.11 python3 python
         do
             if [ -x "$candidate" ] || command -v "$candidate" &> /dev/null; then
                 local ver
                 ver=$("$candidate" -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>/dev/null || true)
-                if [[ "$ver" =~ ^3\.(10|11|12)$ ]]; then
+                if [[ "$ver" == "3.11" ]]; then
                     echo "$candidate"
                     return 0
                 fi
@@ -58,7 +63,7 @@ if [ ! -f "./venv/bin/python" ]; then
     PYTHON_CMD=$(find_python || true)
 
     if [ -z "$PYTHON_CMD" ]; then
-        echo -e "\n${YELLOW}[Prerequisite] Python 3.10-3.12 was not detected.${RESET}"
+        echo -e "\n${YELLOW}[Prerequisite] Python 3.11 was not detected.${RESET}"
         read -r -p "Install Python 3.11 now? (Y/N): " install_py_choice
         if [[ "$install_py_choice" =~ ^[Yy]$ ]]; then
             if command -v brew &> /dev/null; then
@@ -66,7 +71,7 @@ if [ ! -f "./venv/bin/python" ]; then
             elif command -v apt-get &> /dev/null; then
                 sudo apt-get update && sudo apt-get install -y python3.11 python3.11-venv python3-pip
             else
-                install_package python3 python3-venv python3-pip
+                install_package python3.11 python3.11-venv python3-pip
             fi
             PYTHON_CMD=$(find_python || true)
             if [ -z "$PYTHON_CMD" ]; then
@@ -74,7 +79,7 @@ if [ ! -f "./venv/bin/python" ]; then
                 exit 1
             fi
         else
-            echo -e "${RED}Please install Python 3.10, 3.11, or 3.12 manually.${RESET}"
+            echo -e "${RED}Please install Python 3.11 manually.${RESET}"
             exit 1
         fi
     fi
@@ -127,35 +132,7 @@ if [ ! -f "./venv/bin/python" ]; then
         ENABLE_CHATTERBOX=0
     fi
     
-    echo -e "\n${YELLOW}Please select Whisper (STT) model size:${RESET}"
-    echo -e "${YELLOW}1) Small (Fast / Low VRAM)${RESET}"
-    echo -e "${YELLOW}2) Medium (Balanced - Default)${RESET}"
-    echo -e "${YELLOW}3) Large (High Accuracy / High VRAM)${RESET}"
-    read -r -p "Enter choice (1, 2, or 3): " stt_choice
-
-    case "$stt_choice" in
-        1) WHISPER_SIZE="small" ;;
-        3) WHISPER_SIZE="large-v3" ;;
-        *) WHISPER_SIZE="medium" ;;
-    esac
-
-    echo "$WHISPER_SIZE" > "$PROJECT_DIR/whisper_model.txt"
-
-    echo -e "\n${YELLOW}Please select Embedding model (Knowledge Base):${RESET}"
-    echo -e "${YELLOW}1) Nomic Embed Text  (~274 MB - Fast, English, Code focused)${RESET}"
-    echo -e "${YELLOW}2) BGE-M3            (~1.2 GB - High Accuracy, Best Multilingual)${RESET}"
-    echo -e "${YELLOW}3) MXBAI Embed Large (~670 MB - High Accuracy, English Semantic Search)${RESET}"
-    echo -e "${YELLOW}4) All-MiniLM        (~120 MB - Ultra Lightweight, Basic Matching)${RESET}"
-    read -r -p "Enter choice (1, 2, 3, or 4): " emb_choice
-
-    case "$emb_choice" in
-        2) EMB_MODEL="bge-m3" ;;
-        3) EMB_MODEL="mxbai-embed-large" ;;
-        4) EMB_MODEL="all-minilm" ;;
-        *) EMB_MODEL="nomic-embed-text" ;;
-    esac
-
-    echo "$EMB_MODEL" > "$PROJECT_DIR/embedding_model.txt"
+    echo -e "\n${CYAN}Models: Qwen2-Audio-7B-Instruct (INT4) for audio, bge-m3 for embeddings (stored in models_cache).${RESET}"
 
     echo -e "\n${GREEN}[1/4] Creating virtual environment...${RESET}"
     "$PYTHON_CMD" -m venv venv
@@ -163,7 +140,7 @@ if [ ! -f "./venv/bin/python" ]; then
     PIP_PATH="./venv/bin/pip"
     PYTHON_PATH="./venv/bin/python"
 
-    "$PIP_PATH" install --upgrade pip
+    "$PYTHON_PATH" -m pip install --upgrade pip
 
     echo -e "\n${GREEN}[2/4] Installing requirements...${RESET}"
     "$PIP_PATH" install -r requirements.txt
@@ -174,49 +151,35 @@ if [ ! -f "./venv/bin/python" ]; then
             "$PIP_PATH" install torch==2.6.0 torchaudio==2.6.0 torchvision==0.21.0
         else
             "$PIP_PATH" install torch==2.6.0+cu124 torchaudio==2.6.0+cu124 torchvision==0.21.0+cu124 --extra-index-url https://download.pytorch.org/whl/cu124
+            "$PIP_PATH" install bitsandbytes==0.51.0
         fi
     else
         "$PIP_PATH" install torch==2.6.0 torchaudio==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
     fi
 
     echo -e "\n${GREEN}[4/4] Pre-caching models and initializing database...${RESET}"
-    HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 INSTALL_CHATTERBOX="$ENABLE_CHATTERBOX" "$PYTHON_PATH" -c "
-import sys, os, warnings
-warnings.filterwarnings('ignore')
-sys.path.insert(0, os.getcwd())
-import torch
-device = 'cuda' if torch.cuda.is_available() else 'cpu'
-print('-> PyTorch Target Device:', device)
-from faster_whisper import WhisperModel
-WhisperModel('$WHISPER_SIZE', device='cpu', compute_type='int8', download_root=os.path.join(os.getcwd(), 'models_cache', 'whisper'))
-from transformers import pipeline
-pipeline('audio-classification', model='MIT/ast-finetuned-audioset-10-10-0.4593')
-if os.getenv('INSTALL_CHATTERBOX') == '1':
-    try:
-        from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-        ChatterboxMultilingualTTS.from_pretrained(device=device)
-    except Exception as e:
-        print(f'-> Chatterbox TTS note: {e}')
-else:
-    print('-> Skipping Chatterbox TTS download.')
-from blueprints.database import init_db
-init_db()
-print('-> Database ready.')
-"
+    HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 INSTALL_CHATTERBOX="$ENABLE_CHATTERBOX" "$PYTHON_PATH" setup_models.py || echo -e "${RED}Model download failed. Missing models will be retried at the next start.${RESET}"
 
-    if command -v ollama >/dev/null 2>&1; then
-        if ! pgrep -x "ollama" >/dev/null; then
-            ollama serve >/dev/null 2>&1 &
-            sleep 3
-        fi
-        echo -e "${CYAN}Pulling initial Ollama model ($EMB_MODEL)...${RESET}"
-        ollama pull "$EMB_MODEL"
-    fi
+    "$PYTHON_PATH" -c "import flask, transformers, chromadb, huggingface_hub, sentence_transformers, accelerate, torch"
+    echo ok > ./venv/.gpu_heater_ready
 
     echo -e "\n${GREEN}Setup completed successfully!${RESET}\n"
 fi
 
 echo -e "${CYAN}Starting GPU-Heater...${RESET}"
+
+if ! ./venv/bin/python -c "import flask, transformers, chromadb, huggingface_hub, sentence_transformers, accelerate" >/dev/null 2>&1; then
+    echo -e "${YELLOW}Installing missing Python packages...${RESET}"
+    ./venv/bin/pip install -r requirements.txt
+fi
+if ./venv/bin/python -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)" >/dev/null 2>&1; then
+    ./venv/bin/python -c "import bitsandbytes" >/dev/null 2>&1 || ./venv/bin/pip install bitsandbytes==0.51.0
+fi
+
+if [ ! -f "./models_cache/bge-m3/config.json" ] || { [ ! -f "./models_cache/qwen2-audio-7b-instruct/config.json" ] && [ ! -f "./models_cache/qwen2-audio-7b-instruct-int4/config.json" ]; }; then
+    echo -e "${YELLOW}Downloading missing local models into models_cache...${RESET}"
+    HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 ./venv/bin/python setup_models.py embedding audio || true
+fi
 
 if ! pgrep -x "ollama" >/dev/null; then
     if command -v ollama >/dev/null 2>&1; then

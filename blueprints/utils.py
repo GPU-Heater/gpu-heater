@@ -1,18 +1,19 @@
 import os
 import base64
 import re
+import shutil
+import subprocess
+import tempfile
 import requests
 import trafilatura
 from bs4 import BeautifulSoup
 from ddgs import DDGS
-from PIL import Image
-from moviepy import VideoFileClip
 
 from ollama import Client
 
 from blueprints.config import OLLAMA_HOST
 from blueprints.database import get_setting, set_setting, get_chat_options
-from blueprints.ai_models import get_stt_model, get_audio_classifier
+from blueprints.ai_models import analyze_audio_file, unload_audio_model, get_ffmpeg_exe
 from blueprints.ai_context import build_ai_context, build_ollama_options
 
 def get_ollama_client():
@@ -89,60 +90,122 @@ def encode_image_to_base64(image_path):
     with open(image_path, "rb") as image_file:
         return base64.b64encode(image_file.read()).decode('utf-8')
 
-def classify_audio_events(audio_path):
-    try:
-        classifier = get_audio_classifier()
-        if not classifier:
-            return "Audio classifier is not available."
-        results = classifier(audio_path)
-        detected_events = [f"{item['label']} ({int(item['score']*100)}%)" for item in results[:3]]
-        return ", ".join(detected_events)
-    except Exception:
-        return "Audio type could not be detected."
+VIDEO_MAX_FRAMES = 16
+VIDEO_FRAME_WIDTH = 768
 
-def process_video(video_path, frame_interval_sec=2.0, max_frames=8):
-    audio_path = video_path + ".wav"
-    extracted_frames = []
-    try:
-        clip = VideoFileClip(video_path)
-        if clip.audio is not None:
-            clip.audio.write_audiofile(audio_path, fps=16000, codec='pcm_s16le', ffmpeg_params=["-ac", "1"], logger=None)
-        else:
-            audio_path = None
-        duration = clip.duration
-        current_time = 0.0
-        frame_count = 0
-        while current_time < duration and frame_count < max_frames:
-            frame_array = clip.get_frame(current_time)
-            img = Image.fromarray(frame_array)
-            frame_filename = f"{video_path}_frame_{frame_count}.jpg"
-            img.save(frame_filename, "JPEG")
-            extracted_frames.append(frame_filename)
-            frame_count += 1
-            current_time += frame_interval_sec
-        clip.close()
-    except Exception:
-        pass
-    return audio_path, extracted_frames
 
-def analyze_audio(audio_path):
+def _probe_duration(media_path):
+    result = subprocess.run(
+        [get_ffmpeg_exe(), "-nostdin", "-hide_banner", "-i", media_path],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+    )
+    match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", result.stderr.decode("utf-8", errors="ignore"))
+    if not match:
+        return 0.0
+    hours, minutes, seconds = match.groups()
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def _has_audio_stream(media_path):
+    result = subprocess.run(
+        [get_ffmpeg_exe(), "-nostdin", "-hide_banner", "-i", media_path],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+    )
+    return bool(re.search(r"Stream #.*Audio:", result.stderr.decode("utf-8", errors="ignore")))
+
+
+def process_video(video_path, max_frames=VIDEO_MAX_FRAMES):
+    duration = _probe_duration(video_path)
+    audio_path = None
+    if _has_audio_stream(video_path):
+        candidate = video_path + ".wav"
+        result = subprocess.run(
+            [get_ffmpeg_exe(), "-nostdin", "-v", "error", "-y", "-i", video_path, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", candidate],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        )
+        if result.returncode == 0 and os.path.exists(candidate) and os.path.getsize(candidate) > 44:
+            audio_path = candidate
+
+    frame_dir = tempfile.mkdtemp(prefix="video_frames_", dir=os.path.dirname(video_path))
+    timestamps = []
+    if duration > 0:
+        step = duration / max_frames
+        timestamps = [min(duration - 0.05, step * i + step / 2) for i in range(max_frames)]
+    else:
+        timestamps = [0.0]
+
+    frames = []
+    for index, timestamp in enumerate(timestamps):
+        frame_path = os.path.join(frame_dir, f"frame_{index:03d}.jpg")
+        result = subprocess.run(
+            [get_ffmpeg_exe(), "-nostdin", "-v", "error", "-y", "-ss", f"{max(timestamp, 0):.3f}", "-i", video_path,
+             "-frames:v", "1", "-vf", f"scale='min({VIDEO_FRAME_WIDTH},iw)':-2", "-q:v", "3", frame_path],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        )
+        if result.returncode == 0 and os.path.exists(frame_path) and os.path.getsize(frame_path) > 0:
+            frames.append((round(max(timestamp, 0), 2), frame_path))
+
+    return {"audio_path": audio_path, "frames": frames, "frame_dir": frame_dir, "duration": duration}
+
+
+def describe_video_with_ollama(video_data, user_prompt="", ai_options=None):
+    frames = video_data.get("frames") or []
+    if not frames:
+        return ""
+    timeline = ", ".join(f"frame {i + 1} = {timestamp:.1f}s" for i, (timestamp, _) in enumerate(frames))
+    system_prompt = (
+        "You are a video understanding engine. The attached images are the consecutive frames of ONE video, "
+        "in chronological order. Treat them as a continuous video, not as separate photos. Describe the scenes, "
+        "people, objects, actions, motion, camera movement, on-screen text and how events change over time. "
+        "Reference timestamps when useful. Be factual and do not invent audio."
+    )
+    user_text = (
+        f"Video duration: {video_data.get('duration', 0):.1f}s. Frame timestamps: {timeline}.\n"
+        f"User request for context: {user_prompt or 'Describe the video.'}\n"
+        "Return a detailed chronological visual description of the video."
+    )
+    client = get_ollama_client()
+    response = client.chat(
+        model=get_setting("default_model"),
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_text, "images": [encode_image_to_base64(path) for _, path in frames]},
+        ],
+        options=build_ollama_options(ai_options, num_predict=2048, num_ctx=32768, temperature=0.2),
+    )
+    return response['message']['content'].strip()
+
+
+def merge_video_analysis(filename, visual_description, speech, sounds, duration=0.0):
+    parts = [f"--- Video: {filename} ({duration:.1f}s) ---"]
+    parts.append("[Visual Analysis (Ollama vision model)]\n" + (visual_description or "No visual description available."))
+    parts.append("[Speech Transcript (Qwen2-Audio)]\n" + (speech or "No speech detected."))
+    parts.append("[Detected Sounds (Qwen2-Audio)]\n" + (sounds or "No distinct sounds detected."))
+    return "\n\n" + "\n\n".join(parts)
+
+
+def analyze_audio(audio_path, release=True):
     transcribed_text, audio_types = "", ""
     if audio_path and os.path.exists(audio_path):
         try:
-            stt = get_stt_model()
-            if stt:
-                segments, _ = stt.transcribe(audio_path, beam_size=5, vad_filter=False)
-                transcribed_text = " ".join([s.text for s in segments]).strip()
-        except Exception:
-            pass
-        audio_types = classify_audio_events(audio_path)
+            transcribed_text, audio_types = analyze_audio_file(audio_path)
+        except Exception as e:
+            print(f"[Audio Analysis Warning]: {e}")
+            audio_types = "Audio could not be analyzed."
+        finally:
+            if release:
+                unload_audio_model()
     return transcribed_text, audio_types
+
 
 def cleanup_files(file_list):
     for filepath in file_list:
         if filepath and os.path.exists(filepath):
             try:
-                os.remove(filepath)
+                if os.path.isdir(filepath):
+                    shutil.rmtree(filepath, ignore_errors=True)
+                else:
+                    os.remove(filepath)
             except Exception:
                 pass
             

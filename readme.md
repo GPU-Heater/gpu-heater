@@ -27,10 +27,11 @@ Turn your idle VRAM into a productivity powerhouse—and maybe generate a little
 
 **Multimodal Studio**
 * **Controlled Generation:** Workflows are never triggered blindly. Configure exact aspect ratios, padding, and seeds before executing Text-to-Image, Image-to-Image, Image-to-Video, Outpainting, audio effects, or 3D Modeling pipelines.
-* **Audio & Vision Stack:** Transcribe media using `faster-whisper`, classify acoustic events with AudioSet models, and synthesize localized speech via `Chatterbox Multilingual TTS` voice cloning.
+* **Audio & Vision Stack:** `Qwen2-Audio-7B-Instruct` (INT4 / NF4) understands every kind of audio in one pass: speech transcription, music, ambient sounds, effects, speaker tone and emotion. Videos are sampled and sent to the selected Ollama vision model, and its visual analysis is merged with the Qwen2-Audio soundtrack analysis. Speech is synthesized via `Chatterbox Multilingual TTS` voice cloning.
+* **3D Output Viewer:** ComfyUI 3D results (`output/mesh`, GLB/GLTF/OBJ/STL/PLY/FBX/USDZ) are copied into the profile's `generated_media/` folder and GLB/GLTF models are shown in an interactive in-chat viewer.
 
 **Knowledge Integration (RAG & Web)**
-* **Local Document RAG:** Parses `.pdf`, `.docx`, `.pptx`, multi-sheet `.xlsx`, and source repositories. Documents are vectorized with `nomic-embed-text` and indexed in a local ChromaDB for context-aware retrieval.
+* **Local Document RAG:** Parses `.pdf`, `.docx`, `.pptx`, multi-sheet `.xlsx`, and source repositories. Documents are vectorized with `bge-m3`, which runs locally from `models_cache/bge-m3` without Ollama, and indexed in a local ChromaDB for context-aware retrieval. Existing knowledge bases are re-embedded automatically on first use.
 * **Live Web & RSS Intelligence:** Dynamically fetches real-time data via DuckDuckGo, scrapes web pages using Trafilatura and BeautifulSoup, and continuously parses custom RSS/Atom feeds to augment offline knowledge.
 * **Independent User Profiles:** Every profile, including Default, stores its system prompt, personal context, model settings, chat database, uploads, generated files, voice files, and knowledge base under `user/profiles/<profile-id>/`. The first launch migrates legacy root-level `user/` data into `user/profiles/default/` without overwriting collisions; conflicting legacy files are preserved in `legacy_root_backup/`.
 * **Persistent AI Options:** RAG, Archive Search, web search, personal context, auto-learning, unlimited output, and prompt-enhancement preferences are saved independently for each profile and restored at the next session. Enabled context options are also applied to local Ollama helper tasks.
@@ -68,7 +69,7 @@ chmod +x start.sh
 
 ```
 
-The setup will prompt you to select your target compute device (NVIDIA CUDA 12.4 or CPU) and pre-cache core audio/whisper models. Once initialized, the main web server will run at `http://127.0.0.1:2004`.
+The setup will prompt you to select your target compute device (NVIDIA CUDA 12.4 or CPU) and pre-caches a fixed model set into `models_cache/`: `Qwen2-Audio-7B-Instruct` (quantized to INT4 on CUDA) and `bge-m3`. No model-size selection is required. The models can also be downloaded manually at any time with `python setup_models.py embedding audio`. Once initialized, the main web server will run at `http://127.0.0.1:2004`.
 
 #### 2. Start the Multimodal Engine (ComfyUI)
 
@@ -93,14 +94,11 @@ This launches an interactive CLI manager that configures the isolated environmen
 
 #### 3. Recommended Ollama Models
 
-Pull the suggested main model and the local embedding model:
+Pull the suggested main model (embeddings no longer use Ollama):
 
 ```bash
 # Default profile
 ollama pull qwen3.8:27b
-
-# Local RAG vector embeddings
-ollama pull nomic-embed-text
 
 ```
 
@@ -138,7 +136,7 @@ You do not have to download models manually. The `comfyui.bat` (Windows) and `co
 
 | Pipeline Group | Storage Footprint | Primary Capability |
 | --- | --- | --- |
-| **Base Environment** | ~14.9 GB | Workspace code, venvs, ComfyUI core, and Whisper stack |
+| **Base Environment** | ~14.9 GB | Workspace code, venvs, ComfyUI core, Qwen2-Audio INT4 and bge-m3 |
 | **Video** | 34.9 GB | LTX-2 Distilled Text-to-Video / Image-to-Video + Spatial Upscaler |
 | **Text to Image** | 29.4 GB | Qwen-Image-2512 + Lightning 4-Steps LoRA |
 | **Image to Image / Outpaint** | 32.4 GB | FLUX.1 Kontext Dev + FLUX.1 Fill Dev OneReward |
@@ -208,7 +206,9 @@ GPU-Heater uses the following third-party frameworks and models for AI processin
 | --- | --- | --- |
 | PyTorch | BSD-style License (BSD-3-Clause) | [pytorch/pytorch](https://github.com/pytorch/pytorch) |
 | Chatterbox TTS | MIT License | [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox) |
-| OpenAI Whisper | MIT License | [openai/whisper](https://github.com/openai/whisper) |
+| Qwen2-Audio | Apache License 2.0 | [QwenLM/Qwen2-Audio](https://github.com/QwenLM/Qwen2-Audio) |
+| BGE-M3 | MIT License | [FlagOpen/FlagEmbedding](https://github.com/FlagOpen/FlagEmbedding) |
+| model-viewer | Apache License 2.0 | [google/model-viewer](https://github.com/google/model-viewer) |
 
 These components are independently developed third-party projects and remain subject to their respective licenses.
 

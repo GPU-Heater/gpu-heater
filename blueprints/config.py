@@ -34,13 +34,3 @@ DOC_EXTS   = {'.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx'}
 ARCHIVE_EXTS = {'.zip', '.tar', '.gz', '.tgz', '.tar.gz', '.rar'}
 IGNORE_DIRS = ['.git', 'node_modules', 'venv', '__pycache__', 'lib', 'vendor', '.idea', '.vscode', '.next', 'dist', 'build']
 DEFAULT_EXTS = [".html", ".css", ".js", ".ts", ".php", ".sql", ".xml", ".json", ".csv", ".md", ".yaml", ".yml", ".sh", ".bat", ".pl", ".ps1", ".c", ".cpp", ".h", ".hpp", ".m", ".mm", ".rs", ".dart", ".java", ".py", ".cs", ".rb", ".go", ".swift", ".kt", ".kts", ".jsx", ".tsx"]
-
-EMBEDDING_FILE = os.path.join(BASE_DIR, "embedding_model.txt")
-if os.path.exists(EMBEDDING_FILE):
-    try:
-        with open(EMBEDDING_FILE, "r", encoding="utf-8") as f:
-            EMBEDDING_MODEL_NAME = f.read().strip() or "nomic-embed-text"
-    except Exception:
-        EMBEDDING_MODEL_NAME = "nomic-embed-text"
-else:
-    EMBEDDING_MODEL_NAME = "nomic-embed-text"

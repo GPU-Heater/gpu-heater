@@ -1,4 +1,8 @@
+import gc
 import os
+import re
+import subprocess
+import threading
 import warnings
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,6 +17,7 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 
+import numpy as np
 import torch
 import torchaudio
 
@@ -26,50 +31,217 @@ try:
 except Exception:
     pass
 
-_stt_model = None
-_audio_classifier = None
+AUDIO_MODEL_REPO = "Qwen/Qwen2-Audio-7B-Instruct"
+AUDIO_MODEL_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct")
+AUDIO_MODEL_INT4_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct-int4")
+AUDIO_SAMPLE_RATE = 16000
+AUDIO_CHUNK_SECONDS = 30
+AUDIO_MAX_SECONDS = 3600
+
+EMBEDDING_MODEL_REPO = "BAAI/bge-m3"
+EMBEDDING_MODEL_DIR = os.path.join(CACHE_DIR, "bge-m3")
+EMBEDDING_MODEL_NAME = "bge-m3"
+
+_audio_model = None
+_audio_processor = None
+_audio_lock = threading.RLock()
+_embedding_model = None
+_embedding_lock = threading.RLock()
 _tts_engine = None
 
-whisper_cache = os.path.join(CACHE_DIR, "whisper")
 
-def get_stt_model():
-    global _stt_model
-    if _stt_model is None:
-        try:
-            from faster_whisper import WhisperModel
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            compute_type = "float16" if device == "cuda" else "int8"
-            
-            model_size = "medium"
-            size_file_path = os.path.join(BASE_DIR, "whisper_model.txt")
-            if os.path.exists(size_file_path):
-                with open(size_file_path, "r", encoding="utf-8") as f:
-                    content = f.read().strip()
-                    if content:
-                        model_size = content
-            
-            print(f"-> Loading STT Model: Whisper ({model_size})")
-            _stt_model = WhisperModel(model_size, device=device, compute_type=compute_type, download_root=whisper_cache)
-        except Exception as e:
-            print(f"[STT Load Warning]: {e}")
-            _stt_model = None
-    return _stt_model
+def get_ffmpeg_exe():
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
 
-def get_audio_classifier():
-    global _audio_classifier
-    if _audio_classifier is None:
+
+def _has_model_files(path):
+    return os.path.isfile(os.path.join(path, "config.json"))
+
+
+def _audio_device():
+    if torch.cuda.is_available():
+        return "cuda"
+    if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def get_audio_model():
+    global _audio_model, _audio_processor
+    with _audio_lock:
+        if _audio_model is not None:
+            return _audio_model, _audio_processor
         try:
-            from transformers import pipeline
-            device = 0 if torch.cuda.is_available() else -1
-            _audio_classifier = pipeline(
-                "audio-classification",
-                model="MIT/ast-finetuned-audioset-10-10-0.4593",
-                device=device
-            )
+            from transformers import AutoProcessor, Qwen2AudioForConditionalGeneration
+
+            device = _audio_device()
+            if device == "cuda" and _has_model_files(AUDIO_MODEL_INT4_DIR):
+                source = AUDIO_MODEL_INT4_DIR
+            elif _has_model_files(AUDIO_MODEL_DIR):
+                source = AUDIO_MODEL_DIR
+            else:
+                raise FileNotFoundError(f"Qwen2-Audio model files were not found in {CACHE_DIR}")
+
+            load_kwargs = {"low_cpu_mem_usage": True}
+            if device == "cuda":
+                load_kwargs["device_map"] = "auto"
+                load_kwargs["dtype"] = torch.float16
+                if source == AUDIO_MODEL_DIR:
+                    from transformers import BitsAndBytesConfig
+                    load_kwargs["quantization_config"] = BitsAndBytesConfig(
+                        load_in_4bit=True,
+                        bnb_4bit_quant_type="nf4",
+                        bnb_4bit_use_double_quant=True,
+                        bnb_4bit_compute_dtype=torch.float16,
+                    )
+            elif device == "mps":
+                load_kwargs["dtype"] = torch.float16
+            else:
+                load_kwargs["dtype"] = torch.bfloat16
+
+            print(f"-> Loading Audio Model: Qwen2-Audio-7B-Instruct ({'INT4' if device == 'cuda' else device.upper()})")
+            processor = AutoProcessor.from_pretrained(source)
+            model = Qwen2AudioForConditionalGeneration.from_pretrained(source, **load_kwargs)
+            if device != "cuda":
+                model = model.to(device)
+            model.eval()
+            _audio_model, _audio_processor = model, processor
         except Exception as e:
-            print(f"[Audio Classifier Load Warning]: {e}")
-            _audio_classifier = None
-    return _audio_classifier
+            print(f"[Audio Model Load Warning]: {e}")
+            _audio_model, _audio_processor = None, None
+        return _audio_model, _audio_processor
+
+
+def unload_audio_model():
+    global _audio_model, _audio_processor
+    with _audio_lock:
+        _audio_model = None
+        _audio_processor = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            try:
+                torch.mps.empty_cache()
+            except Exception:
+                pass
+
+
+def get_embedding_model():
+    global _embedding_model
+    with _embedding_lock:
+        if _embedding_model is None:
+            if not _has_model_files(EMBEDDING_MODEL_DIR):
+                raise FileNotFoundError(f"bge-m3 model files were not found in {EMBEDDING_MODEL_DIR}")
+            from sentence_transformers import SentenceTransformer
+            print("-> Loading Embedding Model: bge-m3")
+            _embedding_model = SentenceTransformer(EMBEDDING_MODEL_DIR, device=_audio_device())
+            _embedding_model.max_seq_length = 8192
+        return _embedding_model
+
+
+def embed_texts(texts):
+    if not texts:
+        return []
+    model = get_embedding_model()
+    with _embedding_lock:
+        vectors = model.encode(
+            list(texts),
+            batch_size=8,
+            normalize_embeddings=True,
+            convert_to_numpy=True,
+            show_progress_bar=False,
+        )
+    return vectors.tolist()
+
+
+def load_audio_samples(audio_path, max_seconds=AUDIO_MAX_SECONDS):
+    command = [
+        get_ffmpeg_exe(), "-nostdin", "-v", "error", "-i", audio_path,
+        "-t", str(max_seconds), "-vn", "-ac", "1", "-ar", str(AUDIO_SAMPLE_RATE),
+        "-f", "f32le", "-",
+    ]
+    result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if result.returncode != 0 and not result.stdout:
+        raise RuntimeError(result.stderr.decode("utf-8", errors="ignore").strip() or "Audio decode failed.")
+    return np.frombuffer(result.stdout, dtype=np.float32).copy()
+
+
+AUDIO_ANALYSIS_PROMPT = (
+    "Listen to the entire audio carefully and answer in exactly this format:\n"
+    "SPEECH: <verbatim transcription of every spoken or sung word in its original language, or NONE>\n"
+    "SOUNDS: <precise description of all non-speech audio such as music, genre, instruments, singing, animals, "
+    "vehicles, machines, nature, ambience, noises and effects, plus speaker gender, emotion and tone; or NONE>"
+)
+
+
+def _parse_audio_answer(answer):
+    speech_match = re.search(r"SPEECH\s*:\s*(.*?)(?=\n\s*SOUNDS\s*:|$)", answer, flags=re.IGNORECASE | re.DOTALL)
+    sounds_match = re.search(r"SOUNDS\s*:\s*(.*)$", answer, flags=re.IGNORECASE | re.DOTALL)
+    speech = speech_match.group(1).strip() if speech_match else answer.strip()
+    sounds = sounds_match.group(1).strip() if sounds_match else ""
+    if speech.upper().strip(" .") == "NONE":
+        speech = ""
+    if sounds.upper().strip(" .") == "NONE":
+        sounds = ""
+    return speech, sounds
+
+
+def _format_timestamp(seconds):
+    seconds = int(seconds)
+    return f"{seconds // 60:02d}:{seconds % 60:02d}"
+
+
+def analyze_audio_file(audio_path):
+    with _audio_lock:
+        model, processor = get_audio_model()
+        if model is None or processor is None:
+            raise RuntimeError("Qwen2-Audio model is not available.")
+
+        samples = load_audio_samples(audio_path)
+        if samples.size == 0:
+            return "", ""
+
+        chunk_size = AUDIO_CHUNK_SECONDS * AUDIO_SAMPLE_RATE
+        chunks = [samples[i:i + chunk_size] for i in range(0, samples.size, chunk_size)]
+        chunks = [chunk for chunk in chunks if chunk.size >= AUDIO_SAMPLE_RATE // 2]
+        multi_chunk = len(chunks) > 1
+
+        conversation = [
+            {"role": "system", "content": "You are a precise audio understanding assistant."},
+            {"role": "user", "content": [
+                {"type": "audio", "audio_url": "audio_input"},
+                {"type": "text", "text": AUDIO_ANALYSIS_PROMPT},
+            ]},
+        ]
+        text = processor.apply_chat_template(conversation, add_generation_prompt=True, tokenize=False)
+
+        speech_parts, sound_parts = [], []
+        for index, chunk in enumerate(chunks):
+            inputs = processor(text=text, audio=[chunk], sampling_rate=AUDIO_SAMPLE_RATE, return_tensors="pt")
+            inputs = inputs.to(model.device)
+            if "input_features" in inputs:
+                inputs["input_features"] = inputs["input_features"].to(model.dtype)
+            with torch.inference_mode():
+                generated = model.generate(**inputs, max_new_tokens=768, do_sample=False)
+            generated = generated[:, inputs["input_ids"].shape[1]:]
+            answer = processor.batch_decode(generated, skip_special_tokens=True, clean_up_tokenization_spaces=False)[0]
+            speech, sounds = _parse_audio_answer(answer)
+            prefix = ""
+            if multi_chunk:
+                start = index * AUDIO_CHUNK_SECONDS
+                prefix = f"[{_format_timestamp(start)}-{_format_timestamp(start + chunk.size / AUDIO_SAMPLE_RATE)}] "
+            if speech:
+                speech_parts.append(prefix + speech)
+            if sounds:
+                sound_parts.append(prefix + sounds)
+
+        return "\n".join(speech_parts).strip(), "\n".join(sound_parts).strip()
+
 
 def get_tts_engine():
     global _tts_engine

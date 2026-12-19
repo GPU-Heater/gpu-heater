@@ -347,12 +347,26 @@ function cancelOllamaPull() {
 }
 
 let profilePasswordPromptResolve = null;
+let profilePasswordPromptPromise = null;
+let profileSwitchDepth = 0;
+let lockedProfileRecovery = null;
+
+function revealProfilePasswordPrompt(modal) {
+    const preloader = document.getElementById('appPreloader');
+    if (preloader) preloader.classList.add('loaded');
+    modal.style.zIndex = '1000000';
+    modal.style.display = 'flex';
+}
 
 function requestProfilePassword(profileId, errorMessage = '') {
     const modal = document.getElementById('profilePasswordPromptModal');
     const input = document.getElementById('profilePasswordPromptInput');
     const error = document.getElementById('profilePasswordPromptError');
     if (!modal || !input || !error) return Promise.resolve(null);
+    if (profilePasswordPromptPromise && profilePasswordPromptResolve) {
+        error.textContent = errorMessage || error.textContent;
+        return profilePasswordPromptPromise;
+    }
 
     const profileSelect = document.getElementById('profileSelect');
     const selectedOption = profileSelect
@@ -366,12 +380,29 @@ function requestProfilePassword(profileId, errorMessage = '') {
     }
     input.value = '';
     error.textContent = errorMessage || '';
-    modal.style.display = 'flex';
+    revealProfilePasswordPrompt(modal);
 
-    return new Promise(resolve => {
+    profilePasswordPromptPromise = new Promise(resolve => {
         profilePasswordPromptResolve = resolve;
         window.setTimeout(() => input.focus(), 0);
     });
+    return profilePasswordPromptPromise;
+}
+
+function handleLockedProfile() {
+    if (profileSwitchDepth > 0 || lockedProfileRecovery) return;
+    lockedProfileRecovery = (async () => {
+        try {
+            const response = await nativeFetch('/api/profiles', { credentials: 'same-origin' });
+            const data = await response.json();
+            const profileId = data.active_profile || localStorage.getItem('heater_last_profile') || 'default';
+            await switchProfile(profileId, { forceReload: true });
+        } catch (error) {
+            console.error('Locked profile recovery failed:', error);
+        } finally {
+            lockedProfileRecovery = null;
+        }
+    })();
 }
 
 function finishProfilePasswordPrompt(value) {
@@ -381,6 +412,7 @@ function finishProfilePasswordPrompt(value) {
     if (input) input.value = '';
     const resolve = profilePasswordPromptResolve;
     profilePasswordPromptResolve = null;
+    profilePasswordPromptPromise = null;
     if (resolve) resolve(value);
 }
 
@@ -447,12 +479,13 @@ async function loadProfiles() {
 
 async function switchProfile(profileId, options = {}) {
     if (!profileId) return false;
+    profileSwitchDepth++;
     try {
         if (typeof chatOptionsSaveQueue !== 'undefined') await chatOptionsSaveQueue;
 
         let password = options.password;
         for (let attempt = 0; attempt < 4; attempt++) {
-            const response = await fetch('/api/profiles/switch', {
+            const response = await nativeFetch('/api/profiles/switch', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
@@ -461,7 +494,12 @@ async function switchProfile(profileId, options = {}) {
                     ...(password !== undefined && password !== null ? { password } : {})
                 })
             });
-            const data = await response.json();
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (_) {
+                data = {};
+            }
 
             if (response.status === 401 && data.code === 'password_required') {
                 if (attempt === 3) throw new Error(t('profile_password_invalid'));
@@ -531,6 +569,8 @@ async function switchProfile(profileId, options = {}) {
             });
         }
         return false;
+    } finally {
+        profileSwitchDepth--;
     }
 }
 

@@ -21,7 +21,7 @@ import urllib.parse
 from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
 from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options
 from blueprints.ai_models import generate_tts_audio, tts_engine
-from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content, unload_ollama_models
+from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content, unload_ollama_models
 from blueprints.comfyui import handle_comfyui_request
 from blueprints.doc_parser import parse_document
 from blueprints.pdf_service import export_chat_pdf_buffer, create_document_pdf
@@ -32,10 +32,16 @@ from blueprints.profile_manager import get_profiles, get_profile_password_hash, 
 from blueprints.ai_context import build_ai_context, build_ollama_options
 
 main_bp = Blueprint('main', __name__)
+SERVER_BOOT_ID = uuid.uuid4().hex
 
 
 @main_bp.before_app_request
 def activate_request_profile():
+    if session.get("server_boot_id") != SERVER_BOOT_ID:
+        session.pop("unlocked_profile_id", None)
+        session["server_boot_id"] = SERVER_BOOT_ID
+        session.modified = True
+
     profile_id = session.get("active_profile")
 
     if not profile_id:
@@ -884,6 +890,7 @@ def generate_stream():
             
             transcribed_text, audio_types, file_text_content = "", "", ""
             base64_images = []
+            has_media_analysis = False
             
             for fp, filename in saved_file_paths:
                 files_to_cleanup.append(fp)
@@ -891,23 +898,32 @@ def generate_stream():
                 ext = os.path.splitext(fp)[1].lower()
             
                 if ext in VIDEO_EXTS:
-                    yield f"data: {json.dumps({'status': '🎬 Parsing video frames and audio...'})}\n\n"
-                    audio_path, frame_paths = process_video(fp)
-                    if audio_path:
-                        files_to_cleanup.append(audio_path)
-                        yield f"data: {json.dumps({'status': '🎙️ Transcribing video audio...'})}\n\n"
-                        t_text, a_types = analyze_audio(audio_path)
-                        transcribed_text += "\n" + t_text
-                        audio_types += " " + a_types
-                    for frame in frame_paths:
-                        files_to_cleanup.append(frame)
-                        base64_images.append(encode_image_to_base64(frame))
-                        
+                    yield f"data: {json.dumps({'status': '🎬 Preparing video stream...'})}\n\n"
+                    video_data = process_video(fp)
+                    files_to_cleanup.append(video_data.get("frame_dir"))
+                    video_speech, video_sounds = "", ""
+                    if video_data.get("audio_path"):
+                        files_to_cleanup.append(video_data["audio_path"])
+                        yield f"data: {json.dumps({'status': '🎙️ Qwen2-Audio is listening to the video soundtrack...'})}\n\n"
+                        video_speech, video_sounds = analyze_audio(video_data["audio_path"])
+                    visual_description = ""
+                    if video_data.get("frames"):
+                        yield f"data: {json.dumps({'status': '👁️ Sending video to the vision model...'})}\n\n"
+                        try:
+                            visual_description = describe_video_with_ollama(video_data, user_prompt, active_ai_options)
+                        except Exception as video_error:
+                            visual_description = f"[Video vision analysis failed: {video_error}]"
+                    file_text_content += merge_video_analysis(filename, visual_description, video_speech, video_sounds, video_data.get("duration", 0.0))
+                    has_media_analysis = True
+
                 elif ext in AUDIO_EXTS:
-                    yield f"data: {json.dumps({'status': '🎙️ Analyzing audio file...'})}\n\n"
+                    yield f"data: {json.dumps({'status': '🎙️ Qwen2-Audio is analyzing the audio file...'})}\n\n"
                     t_text, a_types = analyze_audio(fp)
-                    transcribed_text += "\n" + t_text
-                    audio_types += " " + a_types
+                    if t_text:
+                        transcribed_text += f"\n[{filename}] {t_text}"
+                    if a_types:
+                        audio_types += f"\n[{filename}] {a_types}"
+                    has_media_analysis = True
                         
                 elif ext in IMAGE_EXTS:
                     yield f"data: {json.dumps({'status': '🖼️ Buffering image...'})}\n\n"
@@ -934,8 +950,8 @@ def generate_stream():
                 db_prompt = f"[{action.upper()} Request]\n" + db_prompt
                 
             if file_text_content: db_prompt += f"\n\n[File Content]:\n{file_text_content}"
-            if audio_types: db_prompt += f"\n\n[Detected Audio Types]: {audio_types}"
-            if transcribed_text: db_prompt += f"\n\n[Speech Transcript]: {transcribed_text}"
+            if audio_types.strip(): db_prompt += f"\n\n[Detected Sounds]: {audio_types.strip()}"
+            if transcribed_text.strip(): db_prompt += f"\n\n[Speech Transcript]: {transcribed_text.strip()}"
             for b64 in base64_images: db_prompt += f"\n\n![Attached Image](data:image/jpeg;base64,{b64})"
 
             conn = connect_db()
@@ -1113,8 +1129,8 @@ def generate_stream():
             else:
                 base_sys = get_setting("system_prompt")
                 
-                if transcribed_text or audio_types:
-                    base_sys += "\n\nYou are a universal AI assistant. Accept the [Speech Transcript] and [Audio Types] provided to you as raw facts. Do not try to correct the transcript with internal bias."
+                if has_media_analysis:
+                    base_sys += "\n\nYou are a universal AI assistant. Accept the [Speech Transcript], [Detected Sounds] and [Visual Analysis] sections provided to you as raw facts about the attached media. Combine them into one coherent understanding and do not try to correct the transcript with internal bias."
 
             if use_context:
                 p_ctx = get_setting("personal_context")

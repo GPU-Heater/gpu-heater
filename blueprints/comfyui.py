@@ -1,13 +1,14 @@
 import os
 import json
 import random
+import shutil
 import time
 import urllib.request
 import urllib.parse
 import uuid
 from werkzeug.utils import secure_filename
 
-from blueprints.config import COMFYUI_URL, get_generated_media_folder
+from blueprints.config import BASE_DIR, COMFYUI_URL, get_generated_media_folder
 from blueprints.prompt_manager import enhance_generation_prompt
 
 def load_workflow(action):
@@ -38,6 +39,32 @@ def load_workflow(action):
     with open(workflow_file, "r", encoding="utf-8") as f:
         return json.load(f)
     
+COMFYUI_OUTPUT_DIR = os.environ.get("COMFYUI_OUTPUT_DIR", os.path.join(BASE_DIR, "ComfyUI", "output"))
+MODEL_3D_EXTS = {".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply", ".usdz", ".splat", ".spz", ".ksplat"}
+VIEWABLE_3D_EXTS = {".glb", ".gltf"}
+VIDEO_OUTPUT_EXTS = {".mp4", ".webm", ".mov", ".mkv", ".avi"}
+AUDIO_OUTPUT_EXTS = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".opus", ".aac"}
+IMAGE_OUTPUT_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+MODEL_3D_SUBFOLDERS = ("mesh", "3d")
+TEXTURE_MARKERS = ("ultratex_texture_3d_model", "albedo", "roughness", "metallic")
+
+
+def _local_comfy_path(filename, subfolder="", folder_type="output"):
+    root = COMFYUI_OUTPUT_DIR if folder_type == "output" else os.path.join(os.path.dirname(COMFYUI_OUTPUT_DIR), folder_type)
+    candidate = os.path.abspath(os.path.join(root, subfolder or "", filename))
+    if not candidate.startswith(os.path.abspath(root) + os.sep):
+        return None
+    return candidate if os.path.isfile(candidate) else None
+
+
+def _copy_local_file_to_media(source_path):
+    filename = os.path.basename(source_path)
+    local_filename = f"comfy_{uuid.uuid4().hex[:8]}_{secure_filename(filename)}"
+    destination = os.path.join(get_generated_media_folder(), local_filename)
+    shutil.copy2(source_path, destination)
+    return f"/generated_media/{local_filename}"
+
+
 def download_comfy_file_to_local(filename, subfolder="", folder_type="output"):
     params = urllib.parse.urlencode({
         "filename": filename,
@@ -52,9 +79,188 @@ def download_comfy_file_to_local(filename, subfolder="", folder_type="output"):
     
     try:
         urllib.request.urlretrieve(file_url, local_filepath)
-        return f"/generated_media/{local_filename}", ext
+        if os.path.getsize(local_filepath) > 0:
+            return f"/generated_media/{local_filename}", ext
     except Exception:
-        return file_url, ext
+        pass
+
+    if os.path.exists(local_filepath):
+        try:
+            os.remove(local_filepath)
+        except Exception:
+            pass
+
+    local_source = _local_comfy_path(filename, subfolder, folder_type)
+    if local_source:
+        try:
+            return _copy_local_file_to_media(local_source), ext
+        except Exception:
+            pass
+    return file_url, ext
+
+
+def _collect_output_entries(outputs):
+    entries = []
+    seen = set()
+    for node_output in (outputs or {}).values():
+        if not isinstance(node_output, dict):
+            continue
+        for key, items in node_output.items():
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                filename = item.get("filename")
+                if not filename or not isinstance(filename, str):
+                    continue
+                subfolder = item.get("subfolder") or ""
+                folder_type = item.get("type") or "output"
+                identity = (filename, subfolder, folder_type)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                ext = os.path.splitext(filename)[1].lower()
+                if ext in MODEL_3D_EXTS:
+                    kind = "3d"
+                elif ext in VIDEO_OUTPUT_EXTS:
+                    kind = "video"
+                elif ext in AUDIO_OUTPUT_EXTS:
+                    kind = "audio"
+                elif ext in IMAGE_OUTPUT_EXTS:
+                    kind = "image"
+                else:
+                    kind = "file"
+                entries.append({
+                    "key": str(key).lower(),
+                    "filename": filename,
+                    "subfolder": subfolder,
+                    "type": folder_type,
+                    "ext": ext,
+                    "kind": kind,
+                })
+    return entries
+
+
+def _prefer_saved_outputs(entries):
+    selected = []
+    for kind in ("3d", "video", "audio", "image", "file"):
+        group = [entry for entry in entries if entry["kind"] == kind]
+        saved = [entry for entry in group if entry["type"] == "output"]
+        if kind == "image":
+            selected.extend(saved)
+        else:
+            selected.extend(saved or group)
+    return selected
+
+
+def _scan_recent_3d_outputs(since_time):
+    found = []
+    for subfolder in MODEL_3D_SUBFOLDERS:
+        folder = os.path.join(COMFYUI_OUTPUT_DIR, subfolder)
+        if not os.path.isdir(folder):
+            continue
+        for root, _dirs, files in os.walk(folder):
+            for name in files:
+                path = os.path.join(root, name)
+                if os.path.splitext(name)[1].lower() not in MODEL_3D_EXTS:
+                    continue
+                try:
+                    if os.path.getmtime(path) >= since_time - 5:
+                        found.append(path)
+                except OSError:
+                    continue
+    return sorted(found, key=os.path.getmtime)
+
+
+def _render_3d_element(serve_url, ext):
+    is_viewable = ext in VIEWABLE_3D_EXTS
+    label = f"3D Model ({ext.lstrip('.').upper()})"
+    download_label = f"Download {ext.lstrip('.').upper()}"
+    viewer = ""
+    if is_viewable:
+        viewer = (
+            f'<model-viewer src="{serve_url}" camera-controls auto-rotate touch-action="pan-y" shadow-intensity="1" exposure="1" '
+            f'style="display:block; width:100%; height:380px; margin-top:10px; border-radius:8px; background:rgba(127,127,127,0.12);"></model-viewer>'
+        )
+    return (
+        f'<div class="glb-download-card" style="margin-top:12px; padding:14px; background:rgba(255,255,255,0.05); border-radius:8px; border:1px solid var(--accent);">'
+        f'<i class="fas fa-cube" style="color:var(--accent); margin-right:8px;"></i><b><span>{label}</span></b> '
+        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-flex; align-items:center; gap:6px; margin-left:10px; text-decoration:none;">'
+        f'<i class="fas fa-download"></i> <span>{download_label}</span></a>'
+        f'{viewer}</div>'
+    )
+
+
+def _render_video_element(serve_url):
+    return (
+        f'<div style="margin-top:10px;">'
+        f'<video controls style="max-width:100%; border-radius:8px;"><source src="{serve_url}">Video load failed.</video><br>'
+        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Video</a>'
+        f'</div>'
+    )
+
+
+def _render_audio_element(serve_url):
+    return (
+        f'<div style="margin-top:10px;">'
+        f'<audio controls style="width:100%;"><source src="{serve_url}">Audio load failed.</audio><br>'
+        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Audio</a>'
+        f'</div>'
+    )
+
+
+def _render_image_element(serve_url):
+    return (
+        f'<div style="margin-top:10px;">'
+        f'<a href="{serve_url}" target="_blank"><img src="{serve_url}" style="max-width:100%; border-radius:8px;"></a><br>'
+        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Image</a>'
+        f'</div>'
+    )
+
+
+def _render_file_element(serve_url, filename):
+    safe_name = secure_filename(filename) or "file"
+    return (
+        f'<div style="margin-top:10px;">'
+        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; text-decoration:none;"><i class="fas fa-download"></i> {safe_name}</a>'
+        f'</div>'
+    )
+
+
+def build_media_elements(action, outputs, start_time):
+    entries = _prefer_saved_outputs(_collect_output_entries(outputs))
+    is_3d_action = action == "to 3d model"
+    media_elements = []
+    model_elements = []
+
+    for entry in entries:
+        lowered_name = entry["filename"].lower()
+        if is_3d_action and entry["kind"] == "image" and any(marker in lowered_name for marker in TEXTURE_MARKERS):
+            continue
+
+        serve_url, ext = download_comfy_file_to_local(entry["filename"], entry["subfolder"], entry["type"])
+
+        if entry["kind"] == "3d":
+            model_elements.append(_render_3d_element(serve_url, ext))
+        elif entry["kind"] == "video":
+            media_elements.append(_render_video_element(serve_url))
+        elif entry["kind"] == "audio":
+            media_elements.append(_render_audio_element(serve_url))
+        elif entry["kind"] == "image":
+            media_elements.append(_render_image_element(serve_url))
+        else:
+            media_elements.append(_render_file_element(serve_url, entry["filename"]))
+
+    if is_3d_action and not model_elements:
+        for path in _scan_recent_3d_outputs(start_time):
+            try:
+                serve_url = _copy_local_file_to_media(path)
+            except Exception:
+                continue
+            model_elements.append(_render_3d_element(serve_url, os.path.splitext(path)[1].lower()))
+
+    return model_elements + media_elements
 
 def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_streams=None, **kwargs):
     uploaded_filename = None
@@ -193,99 +399,7 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
             if prompt_id in history_data:
                 yield "status", "📥 Saving outputs to generated_media..."
                 outputs = history_data[prompt_id].get("outputs", {})
-                media_elements = []
-                
-                for node_idx, node_output in outputs.items():
-                    if "images" in node_output:
-                        for img in node_output["images"]:
-                            if img.get("type", "output") == "output":
-                                filename = img.get("filename")
-                                subfolder = img.get("subfolder", "")
-                                folder_type = img.get("type", "output")
-                                
-                                serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
-                                
-                                if action == "to 3d model":
-                                    lowered_name = str(filename or "").lower()
-                                    if ext.lower() == ".glb":
-                                        media_elements.append(
-                                            f'<div class="glb-download-card" style="margin-top:12px; padding:14px; background:rgba(255,255,255,0.05); border-radius:8px; border:1px solid var(--accent);">'
-                                            f'<i class="fas fa-cube" style="color:var(--accent); margin-right:8px;"></i><b><span data-i18n="three_d_model_ready">3D Model (GLB)</span></b> '
-                                            f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-flex; align-items:center; gap:6px; margin-left:10px; text-decoration:none;">'
-                                            f'<i class="fas fa-download"></i> <span data-i18n="download_glb">Download GLB</span></a></div>'
-                                        )
-                                        continue
-                                    if any(marker in lowered_name for marker in (
-                                        "ultratex_texture_3d_model", "albedo", "roughness", "metallic"
-                                    )):
-                                        continue
-
-                                if ext in ['.mp4', '.webm', '.mov']:
-                                    media_elements.append(
-                                        f'<div style="margin-top:10px;">'
-                                        f'<video controls style="max-width:100%; border-radius:8px;"><source src="{serve_url}">Video load failed.</video><br>'
-                                        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Video</a>'
-                                        f'</div>'
-                                    )
-                                else:
-                                    media_elements.append(
-                                        f'<div style="margin-top:10px;">'
-                                        f'<a href="{serve_url}" target="_blank"><img src="{serve_url}" style="max-width:100%; border-radius:8px;"></a><br>'
-                                        f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Image</a>'
-                                        f'</div>'
-                                    )
-
-                    if "gifs" in node_output or "videos" in node_output:
-                        vids = node_output.get("gifs", []) + node_output.get("videos", [])
-                        for vid in vids:
-                            filename = vid.get("filename")
-                            subfolder = vid.get("subfolder", "")
-                            folder_type = vid.get("type", "output")
-                            
-                            serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
-                            media_elements.append(
-                                f'<div style="margin-top:10px;">'
-                                f'<video controls style="max-width:100%; border-radius:8px;"><source src="{serve_url}">Video load failed.</video><br>'
-                                f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Video</a>'
-                                f'</div>'
-                            )
-                                    
-                    if "audio" in node_output:
-                        for aud in node_output["audio"]:
-                            if aud.get("type", "output") == "output":
-                                filename = aud.get("filename")
-                                subfolder = aud.get("subfolder", "")
-                                folder_type = aud.get("type", "output")
-                                
-                                serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
-                                media_elements.append(
-                                    f'<div style="margin-top:10px;">'
-                                    f'<audio controls style="width:100%;"><source src="{serve_url}">Audio load failed.</audio><br>'
-                                    f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-block; margin-top:5px; text-decoration:none;"><i class="fas fa-download"></i> Download Audio</a>'
-                                    f'</div>'
-                                )
-                                
-                    if "mesh" in node_output:
-                        for m in node_output["mesh"]:
-                            filename = m.get("filename")
-                            if m.get("type", "output") != "output" and not (
-                                action == "to 3d model" and str(filename or "").lower().endswith(".glb")
-                            ):
-                                continue
-                            subfolder = m.get("subfolder", "")
-                            folder_type = m.get("type", "output")
-
-                            serve_url, ext = download_comfy_file_to_local(filename, subfolder, folder_type)
-                            if action == "to 3d model" and ext.lower() != ".glb":
-                                continue
-                            model_label = "3D Model (GLB)" if ext.lower() == ".glb" else "3D Model Ready"
-                            download_label = "Download GLB" if ext.lower() == ".glb" else "Download Model"
-                            media_elements.append(
-                                f'<div class="glb-download-card" style="margin-top:10px; padding:15px; background:rgba(255,255,255,0.05); border-radius:8px; border:1px solid var(--accent);">'
-                                f'<i class="fas fa-cube" style="color:var(--accent); margin-right:8px;"></i> <b><span data-i18n="three_d_model_ready">{model_label}</span>:</b> '
-                                f'<a href="{serve_url}" download class="copy-btn" style="position:static; display:inline-flex; align-items:center; gap:6px; margin-left:8px; text-decoration:none;">'
-                                f'<i class="fas fa-download"></i> <span data-i18n="download_glb">{download_label}</span></a></div>'
-                            )
+                media_elements = build_media_elements(action, outputs, start_time)
 
                 if media_elements:
                     prompt_info = f"*Prompt:* `{enhanced_prompt}`\n\n" if enhanced_prompt else ""

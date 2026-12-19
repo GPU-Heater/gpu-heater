@@ -3309,13 +3309,13 @@
         }
       ],
       "widgets_values": [
-        "3d/ComfyUI",
+        "mesh/ComfyUI",
         "",
         1024,
         1024
       ],
       "widgets_values_named": {
-        "filename_prefix": "3d/ComfyUI",
+        "filename_prefix": "mesh/ComfyUI",
         "viewport_state": "",
         "width": 1024,
         "height": 1024

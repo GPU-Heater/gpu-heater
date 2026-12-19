@@ -1133,7 +1133,7 @@
   },
   "322": {
     "inputs": {
-      "filename_prefix": "3d/ComfyUI",
+      "filename_prefix": "mesh/ComfyUI",
       "viewport_state": {
         "image": "",
         "mask": "",

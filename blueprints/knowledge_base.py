@@ -1,59 +1,102 @@
 import os
+import threading
 import uuid
-import requests
 import chromadb
-from blueprints.config import OLLAMA_HOST, EMBEDDING_MODEL_NAME, get_knowledge_db_path
+from blueprints.config import get_knowledge_db_path
+from blueprints.ai_models import embed_texts, EMBEDDING_MODEL_NAME
+
+COLLECTION_NAME = "document_knowledge_bge_m3"
+LEGACY_COLLECTION_NAME = "document_knowledge"
+CHUNK_SIZE = 1000
+EMBED_BATCH_SIZE = 32
 
 _clients = {}
 _collections = {}
+_collection_lock = threading.RLock()
+
+
+def _migrate_legacy_collection(client, collection):
+    try:
+        legacy = client.get_collection(name=LEGACY_COLLECTION_NAME)
+    except Exception:
+        return
+    try:
+        data = legacy.get(include=["documents", "metadatas"])
+        documents = data.get("documents") or []
+        metadatas = data.get("metadatas") or []
+        pairs = [(doc, meta or {}) for doc, meta in zip(documents, metadatas) if doc]
+        for start in range(0, len(pairs), EMBED_BATCH_SIZE):
+            batch = pairs[start:start + EMBED_BATCH_SIZE]
+            embeddings = embed_texts([doc for doc, _ in batch])
+            collection.add(
+                embeddings=embeddings,
+                documents=[doc for doc, _ in batch],
+                metadatas=[meta for _, meta in batch],
+                ids=[str(uuid.uuid4()) for _ in batch],
+            )
+        client.delete_collection(name=LEGACY_COLLECTION_NAME)
+        print(f"Knowledge base migrated to {EMBEDDING_MODEL_NAME}: {len(pairs)} chunks.")
+    except Exception as exc:
+        print(f"Knowledge base migration warning: {exc}")
 
 
 def _get_collection():
     path = os.path.abspath(get_knowledge_db_path())
-    collection = _collections.get(path)
-    if collection is None:
-        client = _clients.get(path)
-        if client is None:
-            client = chromadb.PersistentClient(path=path)
-            _clients[path] = client
-        collection = client.get_or_create_collection(name="document_knowledge")
-        _collections[path] = collection
-    return collection
+    with _collection_lock:
+        collection = _collections.get(path)
+        if collection is None:
+            client = _clients.get(path)
+            if client is None:
+                client = chromadb.PersistentClient(path=path)
+                _clients[path] = client
+            collection = client.get_or_create_collection(
+                name=COLLECTION_NAME,
+                metadata={"hnsw:space": "cosine", "embedding_model": EMBEDDING_MODEL_NAME},
+            )
+            _migrate_legacy_collection(client, collection)
+            _collections[path] = collection
+        return collection
 
 
 def get_embedding(text):
     try:
-        res = requests.post(
-            f"{OLLAMA_HOST}/api/embeddings",
-            json={"model": EMBEDDING_MODEL_NAME, "prompt": text},
-            timeout=120,
-        )
-        res.raise_for_status()
-        return res.json().get("embedding", [])
+        vectors = embed_texts([text])
+        return vectors[0] if vectors else []
     except Exception as e:
         print(f"Embedding Error: {e}")
         return []
 
 
 def add_document_to_db(text, filename):
-    chunks = [text[i:i + 1000] for i in range(0, len(text), 1000)]
+    chunks = [text[i:i + CHUNK_SIZE] for i in range(0, len(text), CHUNK_SIZE)]
+    chunks = [chunk for chunk in chunks if chunk.strip()]
+    if not chunks:
+        return
     collection = _get_collection()
-    for chunk in chunks:
-        emb = get_embedding(chunk)
-        if emb:
-            collection.add(
-                embeddings=[emb],
-                documents=[chunk],
-                metadatas=[{"source": filename}],
-                ids=[str(uuid.uuid4())],
-            )
+    for start in range(0, len(chunks), EMBED_BATCH_SIZE):
+        batch = chunks[start:start + EMBED_BATCH_SIZE]
+        try:
+            embeddings = embed_texts(batch)
+        except Exception as e:
+            print(f"Embedding Error: {e}")
+            return
+        collection.add(
+            embeddings=embeddings,
+            documents=batch,
+            metadatas=[{"source": filename} for _ in batch],
+            ids=[str(uuid.uuid4()) for _ in batch],
+        )
 
 
 def search_knowledge_base(query, n_results=3):
     emb = get_embedding(query)
     if not emb:
         return ""
-    results = _get_collection().query(query_embeddings=[emb], n_results=n_results)
+    collection = _get_collection()
+    count = collection.count()
+    if count == 0:
+        return ""
+    results = collection.query(query_embeddings=[emb], n_results=min(n_results, count))
     if results and results.get('documents') and results['documents'][0]:
         return "\n\n".join(results['documents'][0])
     return ""

@@ -3,6 +3,7 @@
         '/static/js/highlight.min.js',
         '/static/js/marked.min.js',
         '/static/js/mermaid.min.js',
+        '/static/js/model-viewer.min.js',
         '/static/scripts/globals.js',
         '/static/scripts/theme.js',
         '/static/scripts/rss.js',

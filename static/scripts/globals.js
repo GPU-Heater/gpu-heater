@@ -1,3 +1,16 @@
+const nativeFetch = window.fetch.bind(window);
+
+window.fetch = async function(...args) {
+    const response = await nativeFetch(...args);
+    if (response.status === 423 && typeof handleLockedProfile === 'function') {
+        try {
+            const data = await response.clone().json();
+            if (data && data.code === 'profile_locked') handleLockedProfile();
+        } catch (_) {}
+    }
+    return response;
+};
+
 let i18nData = {};
 let currentLang = localStorage.getItem('heater_lang') || 'en';
 let currentTheme = localStorage.getItem('heater_theme') || 'light';
