@@ -21,6 +21,8 @@ import numpy as np
 import torch
 import torchaudio
 
+from blueprints.model_slot import register_model, use_model
+
 try:
     import perth
     if not hasattr(perth, "PerthImplicitWatermarker") or perth.PerthImplicitWatermarker is None:
@@ -31,7 +33,8 @@ try:
 except Exception:
     pass
 
-AUDIO_MODEL_REPO = "Qwen/Qwen2-Audio-7B-Instruct"
+AUDIO_MODEL_INT4_REPO = "Sergei6000/Qwen2-Audio-7B-Instruct-Int4"
+AUDIO_MODEL_FP16_REPO = "Qwen/Qwen2-Audio-7B-Instruct"
 AUDIO_MODEL_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct")
 AUDIO_MODEL_INT4_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct-int4")
 AUDIO_SAMPLE_RATE = 16000
@@ -63,11 +66,43 @@ def _has_model_files(path):
 
 
 def _audio_device():
-    if torch.cuda.is_available():
+    if torch.cuda.is_available() and getattr(torch.version, "hip", None) is None:
         return "cuda"
     if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
         return "mps"
     return "cpu"
+
+
+def _free_cuda_memory():
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def _offload_memory_map():
+    free_bytes, _total = torch.cuda.mem_get_info(0)
+    gpu_budget = max(int(free_bytes / (1024 ** 2)) - 1024, 512)
+    return {0: f"{gpu_budget}MiB", "cpu": "64GiB"}
+
+
+def _load_cuda_audio_model(model_class, source):
+    try:
+        return model_class.from_pretrained(
+            source,
+            device_map={"": 0},
+            dtype=torch.float16,
+            low_cpu_mem_usage=True,
+        )
+    except Exception as gpu_error:
+        _free_cuda_memory()
+        print(f"-> Qwen2-Audio does not fit fully in GPU memory, using GPU + CPU offload: {gpu_error}")
+    return model_class.from_pretrained(
+        source,
+        device_map="auto",
+        max_memory=_offload_memory_map(),
+        dtype=torch.float16,
+        low_cpu_mem_usage=True,
+    )
 
 
 def get_audio_model():
@@ -81,44 +116,43 @@ def get_audio_model():
             device = _audio_device()
             if device == "cuda" and _has_model_files(AUDIO_MODEL_INT4_DIR):
                 source = AUDIO_MODEL_INT4_DIR
+                mode_label = "INT4 (Pre-quantized)"
+            elif device == "mps" and _has_model_files(AUDIO_MODEL_DIR):
+                source = AUDIO_MODEL_DIR
+                mode_label = "MPS (FP16)"
             elif _has_model_files(AUDIO_MODEL_DIR):
                 source = AUDIO_MODEL_DIR
+                mode_label = device.upper()
             else:
                 raise FileNotFoundError(f"Qwen2-Audio model files were not found in {CACHE_DIR}")
 
-            load_kwargs = {"low_cpu_mem_usage": True}
-            if device == "cuda":
-                load_kwargs["device_map"] = "auto"
-                load_kwargs["dtype"] = torch.float16
-                if source == AUDIO_MODEL_DIR:
-                    from transformers import BitsAndBytesConfig
-                    load_kwargs["quantization_config"] = BitsAndBytesConfig(
-                        load_in_4bit=True,
-                        bnb_4bit_quant_type="nf4",
-                        bnb_4bit_use_double_quant=True,
-                        bnb_4bit_compute_dtype=torch.float16,
-                    )
-            elif device == "mps":
-                load_kwargs["dtype"] = torch.float16
-            else:
-                load_kwargs["dtype"] = torch.bfloat16
-
-            print(f"-> Loading Audio Model: Qwen2-Audio-7B-Instruct ({'INT4' if device == 'cuda' else device.upper()})")
+            print(f"-> Loading Audio Model: Qwen2-Audio-7B-Instruct ({mode_label})")
             processor = AutoProcessor.from_pretrained(source)
-            model = Qwen2AudioForConditionalGeneration.from_pretrained(source, **load_kwargs)
-            if device != "cuda":
+            if device == "cuda":
+                _free_cuda_memory()
+                model = _load_cuda_audio_model(Qwen2AudioForConditionalGeneration, source)
+            else:
+                dtype = torch.float16 if device == "mps" else torch.bfloat16
+                model = Qwen2AudioForConditionalGeneration.from_pretrained(
+                    source,
+                    dtype=dtype,
+                    low_cpu_mem_usage=True,
+                )
                 model = model.to(device)
             model.eval()
             _audio_model, _audio_processor = model, processor
         except Exception as e:
             print(f"[Audio Model Load Warning]: {e}")
             _audio_model, _audio_processor = None, None
+            _free_cuda_memory()
         return _audio_model, _audio_processor
 
 
 def unload_audio_model():
     global _audio_model, _audio_processor
     with _audio_lock:
+        if _audio_model is None:
+            return
         _audio_model = None
         _audio_processor = None
         gc.collect()
@@ -147,8 +181,8 @@ def get_embedding_model():
 def embed_texts(texts):
     if not texts:
         return []
-    model = get_embedding_model()
-    with _embedding_lock:
+    with use_model("embedding"):
+        model = get_embedding_model()
         vectors = model.encode(
             list(texts),
             batch_size=8,
@@ -197,7 +231,7 @@ def _format_timestamp(seconds):
 
 
 def analyze_audio_file(audio_path):
-    with _audio_lock:
+    with use_model("audio"), _audio_lock:
         model, processor = get_audio_model()
         if model is None or processor is None:
             raise RuntimeError("Qwen2-Audio model is not available.")
@@ -223,7 +257,7 @@ def analyze_audio_file(audio_path):
         speech_parts, sound_parts = [], []
         for index, chunk in enumerate(chunks):
             inputs = processor(text=text, audio=[chunk], sampling_rate=AUDIO_SAMPLE_RATE, return_tensors="pt")
-            inputs = inputs.to(model.device)
+            inputs = inputs.to("cuda:0" if _audio_device() == "cuda" else model.device)
             if "input_features" in inputs:
                 inputs["input_features"] = inputs["input_features"].to(model.dtype)
             with torch.inference_mode():
@@ -248,14 +282,16 @@ def get_tts_engine():
     if _tts_engine is None:
         try:
             from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-            tts_device = "cuda" if torch.cuda.is_available() else "cpu"
+            tts_device = "cuda" if _audio_device() == "cuda" else "cpu"
             _tts_engine = ChatterboxMultilingualTTS.from_pretrained(device=tts_device)
         except Exception as e:
             print(f"[TTS Engine Load Warning]: {e}")
             _tts_engine = None
     return _tts_engine
 
+
 tts_engine = True
+
 
 def get_sanitized_reference_voice(voice_path, max_duration_sec=7.5):
     try:
@@ -269,6 +305,7 @@ def get_sanitized_reference_voice(voice_path, max_duration_sec=7.5):
     except Exception:
         pass
     return voice_path
+
 
 def trim_trailing_artifacts(wav_tensor, sample_rate=24000, threshold_db=-35):
     if not isinstance(wav_tensor, torch.Tensor):
@@ -285,11 +322,34 @@ def trim_trailing_artifacts(wav_tensor, sample_rate=24000, threshold_db=-35):
         return wav_tensor[..., :cutoff]
     return wav_tensor
 
+
 def generate_tts_audio(text, lang, voice_path, output_path):
+    with use_model("tts"):
+        _generate_tts_audio(text, lang, voice_path, output_path)
+
+
+def unload_embedding_model():
+    global _embedding_model
+    with _embedding_lock:
+        if _embedding_model is None:
+            return
+        _embedding_model = None
+    _free_cuda_memory()
+
+
+def unload_tts_engine():
+    global _tts_engine
+    if _tts_engine is None:
+        return
+    _tts_engine = None
+    _free_cuda_memory()
+
+
+def _generate_tts_audio(text, lang, voice_path, output_path):
     engine = get_tts_engine()
     if not engine:
         raise Exception("Chatterbox model is not available or not installed.")
-    
+
     clean_voice_path = get_sanitized_reference_voice(voice_path)
     try:
         wav = engine.generate(
@@ -303,7 +363,7 @@ def generate_tts_audio(text, lang, voice_path, output_path):
                 os.remove(clean_voice_path)
             except Exception:
                 pass
-    
+
     if not isinstance(wav, torch.Tensor):
         wav = torch.tensor(wav)
     if wav.dim() == 1:
@@ -312,3 +372,8 @@ def generate_tts_audio(text, lang, voice_path, output_path):
     sr = getattr(engine, 'sr', 24000)
     cleaned_wav = trim_trailing_artifacts(wav, sample_rate=sr)
     torchaudio.save(output_path, cleaned_wav.cpu(), sr)
+
+
+register_model("audio", unload_audio_model)
+register_model("embedding", unload_embedding_model)
+register_model("tts", unload_tts_engine)

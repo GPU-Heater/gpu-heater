@@ -21,7 +21,7 @@ import urllib.parse
 from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
 from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options
 from blueprints.ai_models import generate_tts_audio, tts_engine
-from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content, unload_ollama_models
+from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content
 from blueprints.comfyui import handle_comfyui_request
 from blueprints.doc_parser import parse_document
 from blueprints.pdf_service import export_chat_pdf_buffer, create_document_pdf
@@ -985,7 +985,6 @@ def generate_stream():
             active_streams[chat_id] = True
             
             if action != "analyze" and action != "to pdf":
-                unload_ollama_models()
                 comfy_prompt = user_prompt
                 comfy_action = action
                 comfy_file_path = files_to_cleanup[0] if files_to_cleanup else None

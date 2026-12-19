@@ -28,6 +28,7 @@ Turn your idle VRAM into a productivity powerhouse—and maybe generate a little
 **Multimodal Studio**
 * **Controlled Generation:** Workflows are never triggered blindly. Configure exact aspect ratios, padding, and seeds before executing Text-to-Image, Image-to-Image, Image-to-Video, Outpainting, audio effects, or 3D Modeling pipelines.
 * **Audio & Vision Stack:** `Qwen2-Audio-7B-Instruct` (INT4 / NF4) understands every kind of audio in one pass: speech transcription, music, ambient sounds, effects, speaker tone and emotion. Videos are sampled and sent to the selected Ollama vision model, and its visual analysis is merged with the Qwen2-Audio soundtrack analysis. Speech is synthesized via `Chatterbox Multilingual TTS` voice cloning.
+* **Single Model Residency:** Only one model is loaded at a time. Ollama, Qwen2-Audio, bge-m3, Chatterbox TTS and ComfyUI share a single slot; the next model starts only after the current one has finished its output, and the previous model is ejected from memory first.
 * **3D Output Viewer:** ComfyUI 3D results (`output/mesh`, GLB/GLTF/OBJ/STL/PLY/FBX/USDZ) are copied into the profile's `generated_media/` folder and GLB/GLTF models are shown in an interactive in-chat viewer.
 
 **Knowledge Integration (RAG & Web)**
@@ -69,7 +70,7 @@ chmod +x start.sh
 
 ```
 
-The setup will prompt you to select your target compute device (NVIDIA CUDA 12.4 or CPU) and pre-caches a fixed model set into `models_cache/`: `Qwen2-Audio-7B-Instruct` (quantized to INT4 on CUDA) and `bge-m3`. No model-size selection is required. The models can also be downloaded manually at any time with `python setup_models.py embedding audio`. Once initialized, the main web server will run at `http://127.0.0.1:2004`.
+GPU-Heater runs on Python 3.11 only; the setup installs it automatically when missing and rebuilds any venv created with another version. The setup will prompt you to select your target compute device (NVIDIA CUDA 12.4 or CPU) and pre-caches a fixed model set into `models_cache/`: `Qwen2-Audio-7B-Instruct` (quantized to INT4 on CUDA) and `bge-m3`. No model-size selection is required. The models can also be downloaded manually at any time with `python setup_models.py embedding audio`. Once initialized, the main web server will run at `http://127.0.0.1:2004`.
 
 #### 2. Start the Multimodal Engine (ComfyUI)
 
@@ -142,7 +143,7 @@ You do not have to download models manually. The `comfyui.bat` (Windows) and `co
 | **Image to Image / Outpaint** | 32.4 GB | FLUX.1 Kontext Dev + FLUX.1 Fill Dev OneReward |
 | **Audio** | 13.9 GB | Stable Audio 3 Medium + Qwen 3.5 2B & T5Gemma Encoders |
 | **3D** | 14.2 GB | Pixal3D + TRELLIS.2 + MoGe + BiRefNet |
-| **Total Multimodal Suite** | **~139.7 GB** | Full offline generation capability (124.8 GB models + ~14.9 GB base) |
+| **Total Multimodal Suite** | **~146.2 GB** | Full offline generation capability (124.8 GB models + ~21.4 GB base) |
 
 #### Model Files & Directory Placements
 

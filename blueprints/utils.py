@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import requests
 import trafilatura
 from bs4 import BeautifulSoup
@@ -13,7 +14,37 @@ from ollama import Client
 
 from blueprints.config import OLLAMA_HOST
 from blueprints.database import get_setting, set_setting, get_chat_options
-from blueprints.ai_models import analyze_audio_file, unload_audio_model, get_ffmpeg_exe
+from blueprints.ai_models import analyze_audio_file, get_ffmpeg_exe
+from blueprints.model_slot import register_model, use_model
+
+
+class SlotClient(Client):
+    def _slot_stream(self, method, *args, **kwargs):
+        with use_model("ollama"):
+            stream = method(*args, **kwargs)
+            try:
+                for part in stream:
+                    yield part
+            finally:
+                close = getattr(stream, "close", None)
+                if close:
+                    close()
+
+    def chat(self, *args, **kwargs):
+        if kwargs.get("stream"):
+            return self._slot_stream(super().chat, *args, **kwargs)
+        with use_model("ollama"):
+            return super().chat(*args, **kwargs)
+
+    def generate(self, *args, **kwargs):
+        if kwargs.get("stream"):
+            return self._slot_stream(super().generate, *args, **kwargs)
+        with use_model("ollama"):
+            return super().generate(*args, **kwargs)
+
+    def embed(self, *args, **kwargs):
+        with use_model("ollama"):
+            return super().embed(*args, **kwargs)
 from blueprints.ai_context import build_ai_context, build_ollama_options
 
 def get_ollama_client():
@@ -28,7 +59,7 @@ def get_ollama_client():
     else:
         timeout_val = None 
         
-    return Client(host=OLLAMA_HOST, timeout=timeout_val)
+    return SlotClient(host=OLLAMA_HOST, timeout=timeout_val)
 
 def search_duckduckgo(query, max_results=3):
     try:
@@ -184,7 +215,7 @@ def merge_video_analysis(filename, visual_description, speech, sounds, duration=
     return "\n\n" + "\n\n".join(parts)
 
 
-def analyze_audio(audio_path, release=True):
+def analyze_audio(audio_path):
     transcribed_text, audio_types = "", ""
     if audio_path and os.path.exists(audio_path):
         try:
@@ -192,9 +223,6 @@ def analyze_audio(audio_path, release=True):
         except Exception as e:
             print(f"[Audio Analysis Warning]: {e}")
             audio_types = "Audio could not be analyzed."
-        finally:
-            if release:
-                unload_audio_model()
     return transcribed_text, audio_types
 
 
@@ -282,13 +310,33 @@ def scrape_webpage_content(url, max_chars=12000):
     except Exception as e:
         return f"[Web scraping error: {str(e)}]"
 
-def unload_ollama_models():
+def unload_ollama_models(wait=False, timeout=20):
     try:
-        res = requests.get(f"{OLLAMA_HOST}/api/ps")
-        if res.status_code == 200:
-            models = res.json().get("models", [])
-            client = get_ollama_client()
-            for m in models:
-                client.chat(model=m["name"], messages=[], keep_alive=0)
+        res = requests.get(f"{OLLAMA_HOST}/api/ps", timeout=5)
+        if res.status_code != 200:
+            return
+        models = res.json().get("models", [])
+        if not models:
+            return
+        for m in models:
+            requests.post(
+                f"{OLLAMA_HOST}/api/generate",
+                json={"model": m["name"], "keep_alive": 0},
+                timeout=30,
+            )
+        if not wait:
+            return
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            time.sleep(0.5)
+            check = requests.get(f"{OLLAMA_HOST}/api/ps", timeout=5)
+            if check.status_code == 200 and not check.json().get("models"):
+                time.sleep(1)
+                return
+    except requests.exceptions.ConnectionError:
+        return
     except Exception as e:
         print(f"Model Unload Error: {e}")
+
+
+register_model("ollama", lambda: unload_ollama_models(wait=True))

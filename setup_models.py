@@ -1,5 +1,5 @@
 import os
-import shutil
+import platform
 import sys
 import warnings
 
@@ -14,15 +14,30 @@ os.environ["TRANSFORMERS_OFFLINE"] = "0"
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 warnings.filterwarnings("ignore")
 
-AUDIO_MODEL_REPO = "Qwen/Qwen2-Audio-7B-Instruct"
-AUDIO_MODEL_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct")
+AUDIO_MODEL_INT4_REPO = "Sergei6000/Qwen2-Audio-7B-Instruct-Int4"
+AUDIO_MODEL_FP16_REPO = "Qwen/Qwen2-Audio-7B-Instruct"
+
 AUDIO_MODEL_INT4_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct-int4")
+AUDIO_MODEL_FP16_DIR = os.path.join(CACHE_DIR, "qwen2-audio-7b-instruct")
+
 EMBEDDING_MODEL_REPO = "BAAI/bge-m3"
 EMBEDDING_MODEL_DIR = os.path.join(CACHE_DIR, "bge-m3")
 
 
 def has_model_files(path):
     return os.path.isfile(os.path.join(path, "config.json"))
+
+
+def detect_target_platform():
+    import torch
+
+    if torch.cuda.is_available() and getattr(torch.version, "hip", None) is None:
+        return "cuda"
+
+    if platform.system() == "Darwin" and torch.backends.mps.is_available():
+        return "mps"
+
+    return "unsupported"
 
 
 def download_embedding_model():
@@ -39,47 +54,28 @@ def download_embedding_model():
 
 
 def download_audio_model():
-    import torch
     from huggingface_hub import snapshot_download
 
-    if torch.cuda.is_available() and has_model_files(AUDIO_MODEL_INT4_DIR):
-        print("-> Qwen2-Audio INT4 already present.")
-        return
-    if not has_model_files(AUDIO_MODEL_DIR):
-        print("-> Downloading Qwen2-Audio-7B-Instruct into models_cache...")
-        snapshot_download(repo_id=AUDIO_MODEL_REPO, local_dir=AUDIO_MODEL_DIR)
+    target = detect_target_platform()
 
-    if not torch.cuda.is_available():
-        print("-> CUDA not found: Qwen2-Audio will run without INT4 quantization on this device.")
-        return
-
-    try:
-        from transformers import AutoProcessor, BitsAndBytesConfig, Qwen2AudioForConditionalGeneration
-        print("-> Quantizing Qwen2-Audio to INT4 (NF4)...")
-        quantization_config = BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.float16,
-        )
-        model = Qwen2AudioForConditionalGeneration.from_pretrained(
-            AUDIO_MODEL_DIR,
-            quantization_config=quantization_config,
-            device_map="auto",
-            dtype=torch.float16,
-            low_cpu_mem_usage=True,
-        )
-        processor = AutoProcessor.from_pretrained(AUDIO_MODEL_DIR)
-        os.makedirs(AUDIO_MODEL_INT4_DIR, exist_ok=True)
-        model.save_pretrained(AUDIO_MODEL_INT4_DIR, safe_serialization=True)
-        processor.save_pretrained(AUDIO_MODEL_INT4_DIR)
-        del model
-        torch.cuda.empty_cache()
-        shutil.rmtree(AUDIO_MODEL_DIR, ignore_errors=True)
+    if target == "cuda":
+        if has_model_files(AUDIO_MODEL_INT4_DIR):
+            print("-> Qwen2-Audio INT4 (NVIDIA) already present.")
+            return
+        print(f"-> Downloading pre-quantized INT4 model ({AUDIO_MODEL_INT4_REPO})...")
+        snapshot_download(repo_id=AUDIO_MODEL_INT4_REPO, local_dir=AUDIO_MODEL_INT4_DIR)
         print("-> Qwen2-Audio INT4 ready.")
-    except Exception as exc:
-        shutil.rmtree(AUDIO_MODEL_INT4_DIR, ignore_errors=True)
-        print(f"-> INT4 export skipped, runtime 4-bit loading will be used: {exc}")
+
+    elif target == "mps":
+        if has_model_files(AUDIO_MODEL_FP16_DIR):
+            print("-> Qwen2-Audio (Apple Silicon) already present.")
+            return
+        print(f"-> Downloading Apple Silicon compatible model ({AUDIO_MODEL_FP16_REPO})...")
+        snapshot_download(repo_id=AUDIO_MODEL_FP16_REPO, local_dir=AUDIO_MODEL_FP16_DIR)
+        print("-> Qwen2-Audio (Apple Silicon) ready.")
+
+    else:
+        print("-> Skipping Qwen2-Audio: Supported hardware (NVIDIA CUDA or Apple Silicon) not detected.")
 
 
 def download_tts_model():
@@ -89,7 +85,7 @@ def download_tts_model():
         return
     try:
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
-        device = "cuda" if torch.cuda.is_available() else "cpu"
+        device = "cuda" if detect_target_platform() == "cuda" else "cpu"
         ChatterboxMultilingualTTS.from_pretrained(device=device)
     except Exception as exc:
         print(f"-> Chatterbox TTS note: {exc}")
@@ -103,8 +99,8 @@ def init_database():
 
 
 def main():
-    import torch
-    print("-> PyTorch Target Device:", "cuda" if torch.cuda.is_available() else "cpu")
+    target = detect_target_platform()
+    print(f"-> Detected Target Hardware: {target}")
     targets = set(sys.argv[1:]) or {"embedding", "audio", "tts", "db"}
     if "embedding" in targets:
         download_embedding_model()

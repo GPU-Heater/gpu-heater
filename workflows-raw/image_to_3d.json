@@ -487,7 +487,7 @@
       "widgets_values": [
         43,
         "fixed",
-        25,
+        12,
         1,
         "euler",
         "normal",
@@ -496,7 +496,7 @@
       "widgets_values_named": {
         "seed": 43,
         "control_after_generate": "fixed",
-        "steps": 25,
+        "steps": 12,
         "cfg": 1,
         "sampler_name": "euler",
         "scheduler": "normal",
@@ -4398,10 +4398,10 @@
   "config": {},
   "extra": {
     "ds": {
-      "scale": 0.6659540734155792,
+      "scale": 0.8863848717161361,
       "offset": [
-        5720.595969462359,
-        -281.5714537160504
+        -163.47874066928125,
+        -625.0120326295522
       ]
     },
     "frontendVersion": "1.61.13",

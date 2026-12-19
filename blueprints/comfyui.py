@@ -10,6 +10,7 @@ from werkzeug.utils import secure_filename
 
 from blueprints.config import BASE_DIR, COMFYUI_URL, get_generated_media_folder
 from blueprints.prompt_manager import enhance_generation_prompt
+from blueprints.model_slot import register_model, use_model
 
 def load_workflow(action):
     base_dir = "workflows"
@@ -357,6 +358,13 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
         yield "chunk", f"<br><span style='color:var(--danger)'>Workflow processing error: {str(e)}</span>"
         return
 
+    with use_model("comfyui"):
+        yield from _queue_and_wait(workflow, action, enhanced_prompt, chat_id, active_streams)
+
+
+def _queue_and_wait(workflow, action, enhanced_prompt, chat_id=None, active_streams=None):
+    global _comfy_has_models
+    _comfy_has_models = True
     prompt_id = None
     try:
         yield "status", "🚀 Task added to ComfyUI queue..."
@@ -414,3 +422,24 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
     except Exception as e:
         yield "chunk", f"<br><span style='color:var(--danger)'>ComfyUI check error: {str(e)}</span>"
         return
+
+
+_comfy_has_models = False
+
+
+def free_comfyui_memory():
+    global _comfy_has_models
+    if not _comfy_has_models:
+        return
+    try:
+        data = json.dumps({"unload_models": True, "free_memory": True}).encode("utf-8")
+        req = urllib.request.Request(f"{COMFYUI_URL}/free", data=data, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5):
+            pass
+        time.sleep(2)
+    except Exception as exc:
+        print(f"ComfyUI free memory warning: {exc}")
+    _comfy_has_models = False
+
+
+register_model("comfyui", free_comfyui_memory)
