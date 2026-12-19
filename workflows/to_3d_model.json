@@ -1,562 +1,776 @@
 {
-  "1": {
-    "inputs": {
-      "unet_name": "flux-2-klein-base-9b_int8_convrot.safetensors",
-      "weight_dtype": "default"
-    },
-    "class_type": "UNETLoader",
-    "_meta": {
-      "title": "Load Diffusion Model"
-    }
-  },
   "3": {
     "inputs": {
-      "selection": "sla",
-      "selection.keep_percent": 20,
-      "start_percent": 0,
-      "end_percent": 1,
-      "dense_blocks": "",
-      "min_tokens": 12288,
-      "extra_tokens": 256,
-      "sink_conditioning": "exact_kv_and_rows",
-      "verbose": false,
+      "seed": 56,
+      "steps": 12,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1,
       "model": [
-        "1",
+        "108",
+        0
+      ],
+      "positive": [
+        "314",
+        0
+      ],
+      "negative": [
+        "315",
+        0
+      ],
+      "latent_image": [
+        "87",
         0
       ]
     },
-    "class_type": "BlockSparseAttention",
+    "class_type": "KSampler",
     "_meta": {
-      "title": "Model Sparse Attention"
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
   "4": {
     "inputs": {
-      "lora_name": "ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors",
-      "strength_model": 1,
-      "model": [
-        "105",
+      "algorithm": "basic",
+      "threshold": 0.6,
+      "voxel": [
+        "119",
         0
       ]
     },
-    "class_type": "LoraLoaderModelOnly",
+    "class_type": "VoxelToMesh",
     "_meta": {
-      "title": "Load LoRA"
+      "title": "Voxel to Mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
-  "5": {
+  "12": {
     "inputs": {
-      "lora_name": "ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors",
-      "strength_model": 1,
+      "seed": 43,
+      "steps": 25,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1,
       "model": [
-        "3",
+        "318",
+        0
+      ],
+      "positive": [
+        "98",
+        0
+      ],
+      "negative": [
+        "98",
+        1
+      ],
+      "latent_image": [
+        "98",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "15": {
+    "inputs": {
+      "clip_name": "dino_v3_L_naf_fp32.safetensors"
+    },
+    "class_type": "CLIPVisionLoader",
+    "_meta": {
+      "title": "Load CLIP Vision",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
+    }
+  },
+  "18": {
+    "inputs": {
+      "seed": 42,
+      "steps": 12,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1,
+      "model": [
+        "126",
+        0
+      ],
+      "positive": [
+        "91",
+        0
+      ],
+      "negative": [
+        "91",
+        1
+      ],
+      "latent_image": [
+        "91",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "23": {
+    "inputs": {
+      "seed": 42,
+      "steps": 12,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "126",
+        0
+      ],
+      "positive": [
+        "94",
+        0
+      ],
+      "negative": [
+        "94",
+        1
+      ],
+      "latent_image": [
+        "94",
+        2
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "KSampler",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "40": {
+    "inputs": {
+      "unet_name": "trellis_2_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "55": {
+    "inputs": {
+      "model_name": "moge_2_vitl_normal_fp16.safetensors"
+    },
+    "class_type": "LoadMoGeModel",
+    "_meta": {
+      "title": "Load MoGe Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "56": {
+    "inputs": {
+      "resolution_level": 9,
+      "fov_x_degrees": 0,
+      "batch_size": 4,
+      "force_projection": true,
+      "apply_mask": true,
+      "refine_steps": 3,
+      "moge_model": [
+        "55",
+        0
+      ],
+      "image": [
+        "302",
         0
       ]
     },
-    "class_type": "LoraLoaderModelOnly",
+    "class_type": "MoGeInference",
     "_meta": {
-      "title": "Load LoRA"
+      "title": "Run MoGe Inference",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "7": {
+  "87": {
     "inputs": {
-      "conditioning_name": "flux-2-klein-9b_empty_prompt.safetensors"
+      "batch_size": 1
     },
-    "class_type": "ConditioningLoader",
+    "class_type": "EmptyTrellis2LatentStructure",
     "_meta": {
-      "title": "Load Conditioning"
+      "title": "Empty Trellis2 Latent Structure",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
     }
   },
-  "8": {
+  "91": {
     "inputs": {
-      "vae_name": "ultratex_flux2_vae_fp32.safetensors"
+      "positive": [
+        "314",
+        0
+      ],
+      "negative": [
+        "315",
+        0
+      ],
+      "voxel": [
+        "119",
+        0
+      ]
+    },
+    "class_type": "Trellis2ShapeStage",
+    "_meta": {
+      "title": "Trellis2 Shape Stage",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "92": {
+    "inputs": {
+      "samples": [
+        "23",
+        0
+      ],
+      "vae": [
+        "117",
+        0
+      ]
+    },
+    "class_type": "VaeDecodeShapeTrellis",
+    "_meta": {
+      "title": "Trellis2 VAE Decode Shape",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "93": {
+    "inputs": {
+      "samples": [
+        "12",
+        0
+      ],
+      "vae": [
+        "118",
+        0
+      ],
+      "shape_subdivides": [
+        "92",
+        1
+      ]
+    },
+    "class_type": "VaeDecodeTextureTrellis",
+    "_meta": {
+      "title": "Trellis2 VAE Decode Texture",
+      "cnr_id": "comfy-core",
+      "ver": "0.21.1"
+    }
+  },
+  "94": {
+    "inputs": {
+      "target_resolution": 1536,
+      "positive": [
+        "91",
+        0
+      ],
+      "negative": [
+        "91",
+        1
+      ],
+      "shape_latent": [
+        "18",
+        0
+      ],
+      "vae": [
+        "117",
+        0
+      ]
+    },
+    "class_type": "Trellis2UpsampleStage",
+    "_meta": {
+      "title": "Trellis2 Upsample Stage",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "98": {
+    "inputs": {
+      "positive": [
+        "94",
+        0
+      ],
+      "negative": [
+        "94",
+        1
+      ],
+      "shape_latent": [
+        "23",
+        0
+      ]
+    },
+    "class_type": "Trellis2TextureStage",
+    "_meta": {
+      "title": "Trellis2 Texture Stage",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "108": {
+    "inputs": {
+      "shift": 5,
+      "model": [
+        "125",
+        0
+      ]
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "ModelSamplingSD3",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "117": {
+    "inputs": {
+      "vae_name": "trellis_2_shape_vae_bf16.safetensors"
     },
     "class_type": "VAELoader",
     "_meta": {
-      "title": "Load VAE"
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "11": {
+  "118": {
     "inputs": {
-      "model_3d": [
-        "253",
+      "vae_name": "trellis_2_texture_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "Load VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "119": {
+    "inputs": {
+      "resolution": "32",
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "117",
         0
       ]
     },
-    "class_type": "Get3DComponents",
+    "class_type": "VaeDecodeStructureTrellis2",
     "_meta": {
-      "title": "Get 3D Components"
+      "title": "Trellis2 VAE Decode Structure",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
     }
   },
-  "13": {
-    "inputs": {
-      "mode": "world normal",
-      "width": [
-        "233:90",
-        0
-      ],
-      "height": [
-        "233:90",
-        0
-      ],
-      "background": "#ffffff",
-      "mesh": [
-        "11",
-        0
-      ],
-      "camera_info": [
-        "18",
-        0
-      ]
-    },
-    "class_type": "RenderMesh",
-    "_meta": {
-      "title": "Render Mesh"
-    }
-  },
-  "14": {
+  "122": {
     "inputs": {
       "image": "gpu-heater.png"
     },
     "class_type": "LoadImage",
     "_meta": {
-      "title": "Load Image"
+      "title": "Load Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "16": {
+  "125": {
     "inputs": {
-      "extra_views": "off",
-      "conditioning": [
-        "7",
-        0
-      ],
-      "vae": [
-        "8",
-        0
-      ],
-      "normals": [
-        "209",
-        0
-      ],
-      "masks": [
-        "210",
-        0
-      ],
-      "reference": [
-        "242",
-        0
-      ],
-      "reference_mask": [
-        "202",
-        0
-      ]
-    },
-    "class_type": "UltraTexConditioning",
-    "_meta": {
-      "title": "UltraTex Conditioning"
-    }
-  },
-  "17": {
-    "inputs": {
-      "width": [
-        "233:90",
-        0
-      ],
-      "height": [
-        "233:90",
-        0
-      ],
-      "batch_size": 6
-    },
-    "class_type": "EmptyFlux2LatentImage",
-    "_meta": {
-      "title": "Empty Flux 2 Latent"
-    }
-  },
-  "18": {
-    "inputs": {
-      "count": 4,
-      "yaw": 360,
-      "pitch": 0,
-      "poles": "top and bottom",
-      "camera_info": [
-        "253",
-        2
-      ]
-    },
-    "class_type": "CreateCameraOrbit",
-    "_meta": {
-      "title": "Create Camera Orbit"
-    }
-  },
-  "20": {
-    "inputs": {
-      "seed": 1,
-      "steps": 4,
-      "cfg": 1,
-      "sampler_name": "euler",
-      "scheduler": "simple",
-      "denoise": 1,
+      "multiplier": 0.7,
       "model": [
-        "4",
-        0
-      ],
-      "positive": [
-        "16",
-        0
-      ],
-      "negative": [
-        "16",
-        0
-      ],
-      "latent_image": [
-        "17",
+        "199",
         0
       ]
     },
-    "class_type": "KSampler",
+    "class_type": "RescaleCFG",
     "_meta": {
-      "title": "KSampler"
+      "title": "RescaleCFG",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "21": {
+  "126": {
     "inputs": {
-      "samples": [
-        "20",
-        0
-      ],
-      "vae": [
-        "8",
-        0
-      ]
-    },
-    "class_type": "VAEDecode",
-    "_meta": {
-      "title": "VAE Decode"
-    }
-  },
-  "22": {
-    "inputs": {
-      "resolution": [
-        "233:93",
-        0
-      ],
-      "blend_exponent": 4,
-      "fill_unseen": true,
-      "mesh": [
-        "252:258",
-        0
-      ],
-      "images": [
-        "21",
-        0
-      ],
-      "camera_info": [
-        "18",
-        0
-      ]
-    },
-    "class_type": "BakeTextureFromViews",
-    "_meta": {
-      "title": "Bake Texture From Views"
-    }
-  },
-  "60": {
-    "inputs": {
-      "seed": 4,
-      "steps": 8,
-      "cfg": 1,
-      "sampler_name": "euler",
-      "scheduler": "simple",
-      "denoise": 1,
+      "multiplier": 0.5,
       "model": [
-        "5",
-        0
-      ],
-      "positive": [
-        "16",
-        0
-      ],
-      "negative": [
-        "16",
-        0
-      ],
-      "latent_image": [
-        "17",
+        "279",
         0
       ]
     },
-    "class_type": "KSampler",
+    "class_type": "RescaleCFG",
     "_meta": {
-      "title": "KSampler"
+      "title": "RescaleCFG",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "61": {
+  "147": {
     "inputs": {
-      "samples": [
-        "60",
+      "texture_size": [
+        "288",
         0
       ],
-      "vae": [
-        "8",
-        0
-      ]
-    },
-    "class_type": "VAEDecode",
-    "_meta": {
-      "title": "VAE Decode"
-    }
-  },
-  "62": {
-    "inputs": {
-      "resolution": [
-        "233:93",
-        0
-      ],
-      "blend_exponent": 4,
-      "fill_unseen": true,
       "mesh": [
-        "252:258",
+        "196",
         0
       ],
-      "images": [
-        "61",
+      "voxel_colors": [
+        "93",
         0
       ],
-      "camera_info": [
-        "18",
+      "reference_mesh": [
+        "92",
         0
       ]
     },
-    "class_type": "BakeTextureFromViews",
+    "class_type": "BakeTextureFromVoxel",
     "_meta": {
-      "title": "Bake Texture From Views"
+      "title": "Bake Texture From Voxel",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "80": {
-    "inputs": {
-      "mesh": [
-        "252:258",
-        0
-      ],
-      "base_color": [
-        "228",
-        0
-      ],
-      "metallic": [
-        "231",
-        0
-      ],
-      "roughness": [
-        "230",
-        0
-      ]
-    },
-    "class_type": "ApplyTextureToMesh",
-    "_meta": {
-      "title": "Apply Texture to Mesh"
-    }
-  },
-  "81": {
-    "inputs": {
-      "filename_prefix": "mesh",
-      "image": "",
-      "mesh": [
-        "80",
-        0
-      ]
-    },
-    "class_type": "SaveGLB",
-    "_meta": {
-      "title": "Save 3D Model"
-    }
-  },
-  "105": {
-    "inputs": {
-      "lora_name": "flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors",
-      "strength_model": 0.5,
-      "model": [
-        "3",
-        0
-      ]
-    },
-    "class_type": "LoraLoaderModelOnly",
-    "_meta": {
-      "title": "Load LoRA"
-    }
-  },
-  "200": {
-    "inputs": {
-      "resolution": 1024,
-      "bg_removal_model": [
-        "201",
-        0
-      ],
-      "image": [
-        "242",
-        0
-      ]
-    },
-    "class_type": "RemoveBackground",
-    "_meta": {
-      "title": "Remove Background"
-    }
-  },
-  "201": {
-    "inputs": {
-      "bg_removal_name": "birefnet.safetensors"
-    },
-    "class_type": "LoadBackgroundRemovalModel",
-    "_meta": {
-      "title": "Load Background Removal Model"
-    }
-  },
-  "202": {
-    "inputs": {
-      "mask": [
-        "200",
-        0
-      ]
-    },
-    "class_type": "MaskPreview",
-    "_meta": {
-      "title": "Preview Mask"
-    }
-  },
-  "209": {
+  "164": {
     "inputs": {
       "images": [
-        "13",
+        "147",
         0
       ]
     },
     "class_type": "PreviewImage",
     "_meta": {
-      "title": "Preview Image"
+      "title": "Base Color",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "186": {
+    "inputs": {
+      "target_face_count": 700000,
+      "placement_mode": "midpoint",
+      "mesh": [
+        "241",
+        0
+      ]
+    },
+    "class_type": "DecimateMesh",
+    "_meta": {
+      "title": "Decimate Mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "192": {
+    "inputs": {
+      "resolution": 1024,
+      "bg_removal_model": [
+        "193",
+        0
+      ],
+      "image": [
+        "122",
+        0
+      ]
+    },
+    "class_type": "RemoveBackground",
+    "_meta": {
+      "title": "Remove Background",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "193": {
+    "inputs": {
+      "bg_removal_name": "birefnet.safetensors"
+    },
+    "class_type": "LoadBackgroundRemovalModel",
+    "_meta": {
+      "title": "Load Background Removal Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "196": {
+    "inputs": {
+      "segmenter": "pec",
+      "resolution": [
+        "288",
+        0
+      ],
+      "padding": 1,
+      "weld_distance": 0.0002,
+      "mesh": [
+        "238",
+        0
+      ]
+    },
+    "class_type": "UnwrapMesh",
+    "_meta": {
+      "title": "Unwrap Mesh UVs",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "199": {
+    "inputs": {
+      "cfg": 1,
+      "start_percent": 0.667,
+      "end_percent": 1,
+      "model": [
+        "318",
+        0
+      ]
+    },
+    "class_type": "CFGOverride",
+    "_meta": {
+      "title": "CFG Override",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "202": {
+    "inputs": {
+      "mesh": [
+        "92",
+        0
+      ]
+    },
+    "class_type": "GetMeshInfo",
+    "_meta": {
+      "title": "Get Mesh Info",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "207": {
+    "inputs": {
+      "images": [
+        "147",
+        1
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Metallic",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "208": {
+    "inputs": {
+      "images": [
+        "147",
+        2
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Roughness",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
   "210": {
     "inputs": {
-      "mask": [
-        "13",
-        1
-      ]
-    },
-    "class_type": "MaskPreview",
-    "_meta": {
-      "title": "Preview Mask"
-    }
-  },
-  "223": {
-    "inputs": {
-      "image": [
-        "62",
+      "mesh": [
+        "196",
+        0
+      ],
+      "base_color": [
+        "164",
+        0
+      ],
+      "metallic": [
+        "207",
+        0
+      ],
+      "roughness": [
+        "208",
+        0
+      ],
+      "occlusion": [
+        "235",
+        0
+      ],
+      "normal_map": [
+        "226",
         0
       ]
     },
-    "class_type": "SplitImageChannels",
+    "class_type": "ApplyTextureToMesh",
     "_meta": {
-      "title": "Split Image Channels"
+      "title": "Apply Texture to Mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "228": {
+  "224": {
     "inputs": {
-      "filename_prefix": "3d/ultratex_texture_3d_model_albedo",
-      "format": "png",
-      "format.bit_depth": "8-bit",
-      "format.input_color_space": "sRGB",
-      "format.channels": "auto",
-      "images": [
-        "22",
+      "resolution": 2048,
+      "cage_distance": 0.05,
+      "ignore_backfaces": true,
+      "low_poly": [
+        "196",
+        0
+      ],
+      "high_poly": [
+        "241",
         0
       ]
     },
-    "class_type": "SaveImageAdvanced",
+    "class_type": "BakeNormalMapFromMesh",
     "_meta": {
-      "title": "Save Albedo"
+      "title": "Bake Normal Map from Mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "230": {
+  "226": {
     "inputs": {
-      "filename_prefix": "3d/ultratex_texture_3d_model_roughness",
-      "format": "png",
-      "format.bit_depth": "8-bit",
-      "format.input_color_space": "sRGB",
-      "format.channels": "grayscale (1 channel)",
       "images": [
-        "223",
-        1
+        "224",
+        0
       ]
     },
-    "class_type": "SaveImageAdvanced",
+    "class_type": "PreviewImage",
     "_meta": {
-      "title": "Save Roughness"
+      "title": "Normal",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "231": {
+  "233": {
     "inputs": {
-      "filename_prefix": "3d/ultratex_texture_3d_model_metallic",
-      "format": "png",
-      "format.bit_depth": "8-bit",
-      "format.input_color_space": "sRGB",
-      "format.channels": "grayscale (1 channel)",
-      "images": [
-        "223",
-        2
+      "resolution": 1024,
+      "samples": 64,
+      "max_distance": 0.71,
+      "strength": 1,
+      "bias": 0.01,
+      "low_poly": [
+        "196",
+        0
+      ],
+      "high_poly": [
+        "241",
+        0
       ]
     },
-    "class_type": "SaveImageAdvanced",
+    "class_type": "BakeAmbientOcclusion",
     "_meta": {
-      "title": "Save Metallic"
+      "title": "Bake Ambient Occlusion",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "235": {
+    "inputs": {
+      "images": [
+        "233",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Ambiant Occlusion",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "238": {
+    "inputs": {
+      "crease_angle": 180,
+      "mesh": [
+        "186",
+        0
+      ]
+    },
+    "class_type": "MeshSmoothNormals",
+    "_meta": {
+      "title": "Smooth Mesh Normals",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "241": {
+    "inputs": {
+      "resolution": 768,
+      "sign_mode": "solid",
+      "sign_mode.fill": 20,
+      "sign_mode.qef": false,
+      "band": 1,
+      "project_back": 0,
+      "fix_poles": false,
+      "smooth_iters": 20,
+      "drop_small_components": 0.01,
+      "precluster_max_verts": 20000000,
+      "mesh": [
+        "202",
+        0
+      ]
+    },
+    "class_type": "RemeshMesh",
+    "_meta": {
+      "title": "Remesh Mesh (Narrow-Band DC)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
   "242": {
     "inputs": {
-      "target_width": [
-        "233:90",
-        0
-      ],
-      "target_height": [
-        "233:90",
-        0
-      ],
-      "padding_color": "white",
-      "interpolation": "area",
-      "image": [
-        "14",
+      "axis": "horizontal",
+      "unit": "degrees",
+      "moge_geometry": [
+        "56",
         0
       ]
     },
-    "class_type": "ResizeAndPadImage",
+    "class_type": "MoGeGeometryToFOV",
     "_meta": {
-      "title": "Resize And Pad Image"
+      "title": "Get FoV from MoGe Geometry",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "253": {
+  "246": {
     "inputs": {
-      "filename_prefix": "3d/ComfyUI",
       "viewport_state": {
         "image": "",
         "mask": "",
         "normal": "",
         "camera_info": {
           "position": {
-            "x": 2.045343202632406,
-            "y": 1.6932264858956532,
-            "z": 1.7632968956804624
+            "x": -1.2859858281713439,
+            "y": 1.9973682134736788,
+            "z": 2.2679996660333877
           },
           "target": {
-            "x": 0,
-            "y": 0,
-            "z": 0
+            "x": -0.18539216968998093,
+            "y": -0.12940291071409174,
+            "z": 0.06007585330276396
           },
           "zoom": 1,
           "cameraType": "perspective",
           "quaternion": {
-            "x": -0.2512551950600006,
-            "y": 0.4003354715679992,
-            "z": 0.11512716644542192,
-            "w": 0.8736979298968477
+            "x": -0.3390087456173761,
+            "y": -0.2148114129460821,
+            "z": -0.07981061203819949,
+            "w": 0.9124469263848332
           },
           "fov": 35,
           "aspect": 1,
@@ -572,208 +786,475 @@
         "recording": "",
         "model_3d_info": []
       },
-      "width": [
-        "233:90",
-        0
-      ],
-      "height": [
-        "233:93",
-        0
-      ],
+      "width": 1024,
+      "height": 1024,
       "model_3d": [
-        "252:257",
+        "247",
         0
       ]
     },
-    "class_type": "Save3DAdvanced",
+    "class_type": "Preview3DAdvanced",
     "_meta": {
-      "title": "Save 3D (Advanced)"
-    }
-  },
-  "233:90": {
-    "inputs": {
-      "value": 1024
-    },
-    "class_type": "PrimitiveInt",
-    "_meta": {
-      "title": "Rendered Mesh Resolution"
-    }
-  },
-  "233:93": {
-    "inputs": {
-      "value": 4096
-    },
-    "class_type": "PrimitiveInt",
-    "_meta": {
-      "title": "Texture Resolution"
-    }
-  },
-  "252:246": {
-    "inputs": {
-      "crop": "none",
-      "clip_vision": [
-        "252:248",
-        1
-      ],
-      "image": [
-        "14",
-        0
-      ]
-    },
-    "class_type": "CLIPVisionEncode",
-    "_meta": {
-      "title": "CLIP Vision Encode",
+      "title": "Preview 3D (Advanced)",
       "cnr_id": "comfy-core",
-      "ver": "0.3.59"
+      "ver": "0.33.0"
     }
   },
-  "252:247": {
-    "inputs": {
-      "shift": 1,
-      "sampling": "flow",
-      "model": [
-        "252:248",
-        0
-      ]
-    },
-    "class_type": "ModelSamplingAuraFlow",
-    "_meta": {
-      "title": "ModelSamplingAuraFlow",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:248": {
-    "inputs": {
-      "ckpt_name": "hunyuan_3d_v2.1.safetensors"
-    },
-    "class_type": "ImageOnlyCheckpointLoader",
-    "_meta": {
-      "title": "Load Checkpoint Image Only (img2vid model)",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:249": {
-    "inputs": {
-      "seed": 936500371879669,
-      "steps": 30,
-      "cfg": 5,
-      "sampler_name": "euler",
-      "scheduler": "normal",
-      "denoise": 1,
-      "model": [
-        "252:247",
-        0
-      ],
-      "positive": [
-        "252:6",
-        0
-      ],
-      "negative": [
-        "252:6",
-        1
-      ],
-      "latent_image": [
-        "252:251",
-        0
-      ]
-    },
-    "class_type": "KSampler",
-    "_meta": {
-      "title": "KSampler",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:6": {
-    "inputs": {
-      "clip_vision_output": [
-        "252:246",
-        0
-      ]
-    },
-    "class_type": "Hunyuan3Dv2Conditioning",
-    "_meta": {
-      "title": "Hunyuan3Dv2Conditioning",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:250": {
-    "inputs": {
-      "num_chunks": 8000,
-      "octree_resolution": 256,
-      "samples": [
-        "252:249",
-        0
-      ],
-      "vae": [
-        "252:248",
-        2
-      ]
-    },
-    "class_type": "VAEDecodeHunyuan3D",
-    "_meta": {
-      "title": "Hunyuan 3D VAE Decode",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:251": {
-    "inputs": {
-      "resolution": 4096,
-      "batch_size": 1
-    },
-    "class_type": "EmptyLatentHunyuan3Dv2",
-    "_meta": {
-      "title": "Empty Hunyuan 3D v2 Latent",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:9": {
-    "inputs": {
-      "algorithm": "surface net",
-      "threshold": 0.6,
-      "voxel": [
-        "252:250",
-        0
-      ]
-    },
-    "class_type": "VoxelToMesh",
-    "_meta": {
-      "title": "Voxel to Mesh",
-      "cnr_id": "comfy-core",
-      "ver": "0.3.59"
-    }
-  },
-  "252:257": {
+  "247": {
     "inputs": {
       "mesh": [
-        "252:9",
+        "4",
         0
       ]
     },
     "class_type": "MeshToFile3D",
     "_meta": {
-      "title": "Create 3D File (from Mesh)"
+      "title": "Create 3D File (from Mesh)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   },
-  "252:258": {
+  "248": {
     "inputs": {
-      "segmenter": "pec",
-      "resolution": 1024,
-      "padding": 1,
-      "weld_distance": 0,
-      "mesh": [
-        "252:9",
+      "switch": true,
+      "on_false": [
+        "122",
+        1
+      ],
+      "on_true": [
+        "192",
         0
       ]
     },
-    "class_type": "UnwrapMesh",
+    "class_type": "ComfySwitchNode",
     "_meta": {
-      "title": "Unwrap Mesh UVs"
+      "title": "Switch: Remove background",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "252": {
+    "inputs": {
+      "mesh": [
+        "238",
+        0
+      ],
+      "voxel_colors": [
+        "93",
+        0
+      ]
+    },
+    "class_type": "PaintMesh",
+    "_meta": {
+      "title": "Paint Mesh",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "260": {
+    "inputs": {
+      "crease_angle": 180,
+      "mesh": [
+        "210",
+        0
+      ]
+    },
+    "class_type": "MeshSmoothNormals",
+    "_meta": {
+      "title": "Smooth Mesh Normals",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "261": {
+    "inputs": {
+      "resolution": 1024,
+      "mesh": [
+        "196",
+        0
+      ]
+    },
+    "class_type": "RenderUVAtlas",
+    "_meta": {
+      "title": "Render UV Atlas",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "262": {
+    "inputs": {
+      "images": [
+        "261",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Preview Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "279": {
+    "inputs": {
+      "cfg": 1,
+      "start_percent": 0.769,
+      "end_percent": 1,
+      "model": [
+        "318",
+        0
+      ]
+    },
+    "class_type": "CFGOverride",
+    "_meta": {
+      "title": "CFG Override",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "282": {
+    "inputs": {
+      "mesh": [
+        "252",
+        0
+      ]
+    },
+    "class_type": "MeshToFile3D",
+    "_meta": {
+      "title": "Create 3D File (from Mesh)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "285": {
+    "inputs": {
+      "mesh": [
+        "260",
+        0
+      ]
+    },
+    "class_type": "MeshToFile3D",
+    "_meta": {
+      "title": "Create 3D File (from Mesh)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "288": {
+    "inputs": {
+      "value": 4096
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Texture Resolution",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "298": {
+    "inputs": {
+      "camera_angle_x": [
+        "242",
+        0
+      ],
+      "clip_vision_model": [
+        "15",
+        0
+      ],
+      "image": [
+        "302",
+        0
+      ]
+    },
+    "class_type": "Pixal3DConditioning",
+    "_meta": {
+      "title": "Pixal3D Conditioning",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "299": {
+    "inputs": {
+      "clip_vision_model": [
+        "15",
+        0
+      ],
+      "image": [
+        "302",
+        0
+      ]
+    },
+    "class_type": "Trellis2Conditioning",
+    "_meta": {
+      "title": "Trellis2 Conditioning",
+      "cnr_id": "comfy-core",
+      "ver": "0.17.0"
+    }
+  },
+  "302": {
+    "inputs": {
+      "images": [
+        "312",
+        0
+      ]
+    },
+    "class_type": "PreviewImage",
+    "_meta": {
+      "title": "Preview Image",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "303": {
+    "inputs": {
+      "mask": [
+        "248",
+        0
+      ]
+    },
+    "class_type": "MaskPreview",
+    "_meta": {
+      "title": "Preview Mask",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "312": {
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "pad_factor": 1.1,
+      "grow_mask": 0,
+      "background": "#000000",
+      "images": [
+        "122",
+        0
+      ],
+      "masks": [
+        "303",
+        0
+      ]
+    },
+    "class_type": "ImageCropToMask",
+    "_meta": {
+      "title": "Crop Image to Mask",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "314": {
+    "inputs": {
+      "switch": [
+        "316",
+        0
+      ],
+      "on_false": [
+        "298",
+        0
+      ],
+      "on_true": [
+        "299",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "315": {
+    "inputs": {
+      "switch": [
+        "316",
+        0
+      ],
+      "on_false": [
+        "298",
+        1
+      ],
+      "on_true": [
+        "299",
+        1
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "316": {
+    "inputs": {
+      "value": false
+    },
+    "class_type": "PrimitiveBoolean",
+    "_meta": {
+      "title": "Boolean (Switch to Trellis2)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "318": {
+    "inputs": {
+      "switch": [
+        "316",
+        0
+      ],
+      "on_false": [
+        "319",
+        0
+      ],
+      "on_true": [
+        "40",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "If/Else Switch",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "319": {
+    "inputs": {
+      "unet_name": "pixal3d_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "Load Diffusion Model",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "322": {
+    "inputs": {
+      "filename_prefix": "3d/ComfyUI",
+      "viewport_state": {
+        "image": "",
+        "mask": "",
+        "normal": "",
+        "camera_info": {
+          "position": {
+            "x": 3.060937111013394,
+            "y": 1.8288913055952865,
+            "z": 3.874106281551734
+          },
+          "target": {
+            "x": -0.04079082717048571,
+            "y": 0.1897661301580575,
+            "z": -0.005370232413569598
+          },
+          "zoom": 1,
+          "cameraType": "perspective",
+          "quaternion": {
+            "x": -0.1497628032190305,
+            "y": 0.32667623850211597,
+            "z": 0.05250945434910614,
+            "w": 0.9317169608706529
+          },
+          "fov": 35,
+          "aspect": 1,
+          "near": 0.01,
+          "far": 10000,
+          "frustum": {
+            "left": -5,
+            "right": 5,
+            "top": 5,
+            "bottom": -5
+          }
+        },
+        "recording": "",
+        "model_3d_info": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "quaternion": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "scale": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            }
+          }
+        ]
+      },
+      "width": 1024,
+      "height": 1024,
+      "model_3d": [
+        "285",
+        0
+      ]
+    },
+    "class_type": "Save3DAdvanced",
+    "_meta": {
+      "title": "Save 3D (Advanced)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
+    }
+  },
+  "323": {
+    "inputs": {
+      "viewport_state": {
+        "image": "",
+        "mask": "",
+        "normal": "",
+        "camera_info": {
+          "position": {
+            "x": 0.44777328210750655,
+            "y": 0.1980292746499609,
+            "z": 0.37618614585659166
+          },
+          "target": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "zoom": 1,
+          "cameraType": "perspective",
+          "quaternion": {
+            "x": -0.1473173646681117,
+            "y": 0.4167300979990242,
+            "z": 0.06864121908874747,
+            "w": 0.8943835880263998
+          },
+          "fov": 35,
+          "aspect": 1,
+          "near": 0.01,
+          "far": 10000,
+          "frustum": {
+            "left": -5,
+            "right": 5,
+            "top": 5,
+            "bottom": -5
+          }
+        },
+        "recording": "",
+        "model_3d_info": []
+      },
+      "width": 1024,
+      "height": 1024,
+      "model_3d": [
+        "282",
+        0
+      ]
+    },
+    "class_type": "Preview3DAdvanced",
+    "_meta": {
+      "title": "Preview 3D (Advanced)",
+      "cnr_id": "comfy-core",
+      "ver": "0.33.0"
     }
   }
 }

@@ -125,8 +125,8 @@ You do not have to download models manually. The `comfyui.bat` (Windows) and `co
 2) Text to Image Models (29.4 GB)
 3) Image to Image / Outpaint Models (32.4 GB)
 4) Audio Models (13.9 GB)
-5) 3D Models (20 GB)
-0) All Models (130.6 GB)
+5) 3D Models (14.2 GB)
+0) All Models (124.8 GB)
 
 ```
 
@@ -143,8 +143,8 @@ You do not have to download models manually. The `comfyui.bat` (Windows) and `co
 | **Text to Image** | 29.4 GB | Qwen-Image-2512 + Lightning 4-Steps LoRA |
 | **Image to Image / Outpaint** | 32.4 GB | FLUX.1 Kontext Dev + FLUX.1 Fill Dev OneReward |
 | **Audio** | 13.9 GB | Stable Audio 3 Medium + Qwen 3.5 2B & T5Gemma Encoders |
-| **3D** | 20.0 GB | Hunyuan3D v2.1 + UltraTex FLUX.2 Klein 9B PBR & BiRefNet |
-| **Total Multimodal Suite** | **~145.5 GB** | Full offline generation capability (130.6 GB models + ~14.9 GB base) |
+| **3D** | 14.2 GB | Pixal3D + TRELLIS.2 + MoGe + BiRefNet |
+| **Total Multimodal Suite** | **~139.7 GB** | Full offline generation capability (124.8 GB models + ~14.9 GB base) |
 
 #### Model Files & Directory Placements
 
@@ -152,13 +152,12 @@ If you prefer to download assets manually, place each `.safetensors` file into i
 
 | Workflow | Direct Download URL | Target Directory (`ComfyUI/models/`) |
 | --- | --- | --- |
-| **3D** | [hunyuan_3d_v2.1.safetensors](https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors) | `checkpoints/` |
-| **3D** | [flux-2-klein-base-9b_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors) | `diffusion_models/` |
-| **3D** | [flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors) | `loras/` |
-| **3D** | [ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors) | `loras/` |
-| **3D** | [ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors) | `loras/` |
-| **3D** | [flux-2-klein-9b_empty_prompt.safetensors](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors) | `embeddings/` |
-| **3D** | [ultratex_flux2_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors) | `vae/` |
+| **3D** | [moge_2_vitl_normal_fp16.safetensors](https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors) | `geometry_estimation/` |
+| **3D** | [dino_v3_L_naf_fp32.safetensors](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors) | `clip_vision/` |
+| **3D** | [trellis_2_texture_vae_bf16.safetensors](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors) | `vae/` |
+| **3D** | [trellis_2_shape_vae_bf16.safetensors](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors) | `vae/` |
+| **3D** | [trellis_2_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors) | `diffusion_models/` |
+| **3D** | [pixal3d_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_int8_convrot.safetensors) | `diffusion_models/` |
 | **3D** | [birefnet.safetensors](https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors) | `background_removal/` |
 | **Audio** | [t5gemma_b_b_ul2.safetensors](https://huggingface.co/Comfy-Org/stable-audio-3/resolve/main/text_encoders/t5gemma_b_b_ul2.safetensors) | `text_encoders/` |
 | **Audio** | [qwen3.5_2b_bf16.safetensors](https://huggingface.co/Comfy-Org/Qwen3.5/resolve/main/text_encoders/qwen3.5_2b_bf16.safetensors) | `text_encoders/` |
@@ -225,8 +224,9 @@ The following licenses apply to the referenced models and components:
 
 | Model / Component | License | Original Repository |
 | --- | --- | --- |
-| Hunyuan 3D 2.1 | Tencent Hunyuan Community License | [tencent/Hunyuan3D-2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) |
-| UltraTex & FLUX.2 Klein 9B | FLUX.2 Non-Commercial / Research License (Base) & UltraTex License | [Comfy-Org/UltraTex](https://huggingface.co/Comfy-Org/UltraTex) |
+| MoGe | MIT License | [Comfy-Org/MoGe](https://huggingface.co/Comfy-Org/MoGe) |
+| Pixal3D (DINOv3 & TRELLIS.2 VAEs) | DINOv3 License & MIT License (TRELLIS.2 VAEs) | [Comfy-Org/Pixal3D](https://huggingface.co/Comfy-Org/Pixal3D) |
+| TRELLIS.2 | MIT License | [Comfy-Org/TRELLIS.2](https://huggingface.co/Comfy-Org/TRELLIS.2) |
 | BiRefNet | MIT License | [ZhengPeng7/BiRefNet](https://huggingface.co/ZhengPeng7/BiRefNet) |
 | Stable Audio 3 | Stability AI Community License | [Comfy-Org/stable-audio-3](https://huggingface.co/Comfy-Org/stable-audio-3) |
 | Qwen 3.5 & Qwen-Image 2512 / Qwen2.5-VL | Apache License 2.0 (Qwen Research / Apache 2.0) | [Qwen / Comfy-Org](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI) |

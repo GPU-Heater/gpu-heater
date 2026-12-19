@@ -91,8 +91,8 @@ echo %GREEN%1)%RESET% Video Models (34.9 GB)
 echo %GREEN%2)%RESET% Text to Image Models (29.4 GB)
 echo %GREEN%3)%RESET% Image to Image / Outpaint Models (32.4 GB)
 echo %GREEN%4)%RESET% Audio Models (13.9 GB)
-echo %GREEN%5)%RESET% 3D Models (20 GB)
-echo %CYAN%0)%RESET% All Models (130.6 GB)
+echo %GREEN%5)%RESET% 3D Models (14.2 GB)
+echo %CYAN%0)%RESET% All Models (124.8 GB)
 echo %YELLOW%b)%RESET% Back
 set /p dl_choice="Enter your choice: "
 
@@ -175,13 +175,12 @@ echo %RED%Audio models deleted.%RESET%
 goto :eof
 
 :del_3d
-del /q "%BASE_MODELS_DIR%\checkpoints\hunyuan_3d_v2.1.safetensors" 2>nul
-del /q "%BASE_MODELS_DIR%\diffusion_models\flux-2-klein-base-9b_int8_convrot.safetensors" 2>nul
-del /q "%BASE_MODELS_DIR%\loras\flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors" 2>nul
-del /q "%BASE_MODELS_DIR%\loras\ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors" 2>nul
-del /q "%BASE_MODELS_DIR%\loras\ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors" 2>nul
-del /q "%BASE_MODELS_DIR%\embeddings\flux-2-klein-9b_empty_prompt.safetensors" 2>nul
-del /q "%BASE_MODELS_DIR%\vae\ultratex_flux2_vae_fp32.safetensors" 2>nul
+del /q "%BASE_MODELS_DIR%\geometry_estimation\moge_2_vitl_normal_fp16.safetensors" 2>nul
+del /q "%BASE_MODELS_DIR%\clip_vision\dino_v3_L_naf_fp32.safetensors" 2>nul
+del /q "%BASE_MODELS_DIR%\vae\trellis_2_texture_vae_bf16.safetensors" 2>nul
+del /q "%BASE_MODELS_DIR%\vae\trellis_2_shape_vae_bf16.safetensors" 2>nul
+del /q "%BASE_MODELS_DIR%\diffusion_models\trellis_2_int8_convrot.safetensors" 2>nul
+del /q "%BASE_MODELS_DIR%\diffusion_models\pixal3d_int8_convrot.safetensors" 2>nul
 del /q "%BASE_MODELS_DIR%\background_removal\birefnet.safetensors" 2>nul
 echo %RED%3D models deleted.%RESET%
 goto :eof
@@ -216,14 +215,13 @@ curl -L -C - -o "%DEST%\%FILENAME%" "%URL%"
 goto :eof
 
 :dl_3d
-echo %CYAN%=== Downloading 3D Models (20 GB) ===%RESET%
-call :download "https://huggingface.co/Comfy-Org/hunyuan3D_2.1_repackaged/resolve/main/hunyuan_3d_v2.1.safetensors" "checkpoints" "hunyuan_3d_v2.1.safetensors"
-call :download "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/diffusion_models/flux-2-klein-base-9b_int8_convrot.safetensors" "diffusion_models" "flux-2-klein-base-9b_int8_convrot.safetensors"
-call :download "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors" "loras" "flux-2-klein-9b_distill_lora_avg_rank_345_bf16.safetensors"
-call :download "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors" "loras" "ultratex_flux2_klein_9b_albedo_lora_bf16.safetensors"
-call :download "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/loras/ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors" "loras" "ultratex_flux2_klein_9b_metallic_roughness_lora_bf16.safetensors"
-call :download "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/embeddings/flux-2-klein-9b_empty_prompt.safetensors" "embeddings" "flux-2-klein-9b_empty_prompt.safetensors"
-call :download "https://huggingface.co/Comfy-Org/UltraTex/resolve/main/vae/ultratex_flux2_vae_fp32.safetensors" "vae" "ultratex_flux2_vae_fp32.safetensors"
+echo %CYAN%=== Downloading 3D Models (14.2 GB) ===%RESET%
+call :download "https://huggingface.co/Comfy-Org/MoGe/resolve/main/geometry_estimation/moge_2_vitl_normal_fp16.safetensors" "geometry_estimation" "moge_2_vitl_normal_fp16.safetensors"
+call :download "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/clip_vision/dino_v3_L_naf_fp32.safetensors" "clip_vision" "dino_v3_L_naf_fp32.safetensors"
+call :download "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_texture_vae_bf16.safetensors" "vae" "trellis_2_texture_vae_bf16.safetensors"
+call :download "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/vae/trellis_2_shape_vae_bf16.safetensors" "vae" "trellis_2_shape_vae_bf16.safetensors"
+call :download "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/main/diffusion_models/trellis_2_int8_convrot.safetensors" "diffusion_models" "trellis_2_int8_convrot.safetensors"
+call :download "https://huggingface.co/Comfy-Org/Pixal3D/resolve/main/diffusion_models/pixal3d_int8_convrot.safetensors" "diffusion_models" "pixal3d_int8_convrot.safetensors"
 call :download "https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors" "background_removal" "birefnet.safetensors"
 goto :eof
 
