@@ -27,7 +27,11 @@ def init_db():
     c.execute('''CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)''')
     c.execute('''CREATE TABLE IF NOT EXISTS rss_feeds (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT UNIQUE, added_at TIMESTAMP)''')
     c.execute('''CREATE TABLE IF NOT EXISTS processed_rss_links (link TEXT PRIMARY KEY)''')
-    c.execute('''CREATE TABLE IF NOT EXISTS rss_archive (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, link TEXT, summary TEXT, source TEXT, added_at TIMESTAMP)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS rss_archive (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, link TEXT, summary TEXT, source TEXT, added_at TIMESTAMP, published_at TIMESTAMP)''')
+    rss_columns = {row[1] for row in c.execute("PRAGMA table_info(rss_archive)").fetchall()}
+    if "published_at" not in rss_columns:
+        c.execute("ALTER TABLE rss_archive ADD COLUMN published_at TIMESTAMP")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_rss_archive_link ON rss_archive(link)")
 
     default_settings = {
         "workspace_path": "",
@@ -40,6 +44,8 @@ def init_db():
         "model_unload_timeout": "5",
         "archive_reader_url": ZIM_READER_URL,
         "chat_options": json.dumps(DEFAULT_CHAT_OPTIONS),
+        "rss_interval_minutes": "30",
+        "rss_cleanup_enabled": "false",
     }
     for k, v in default_settings.items():
         c.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))

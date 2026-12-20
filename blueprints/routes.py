@@ -15,8 +15,6 @@ from flask import session, g
 from flask import Blueprint, request, jsonify, render_template, Response, stream_with_context, send_from_directory, send_file
 from langdetect import detect
 import tiktoken
-import feedparser
-import urllib.parse
 
 from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
 from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options
@@ -30,6 +28,7 @@ from blueprints.archive_service import extract_and_analyze_archive, ARCHIVE_EXTS
 from blueprints.archive_search import search_archive
 from blueprints.profile_manager import get_profiles, get_profile_password_hash, verify_profile_password, set_profile_password, delete_profile, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
 from blueprints.ai_context import build_ai_context, build_ollama_options
+from blueprints.rss_service import start_rss_service, user_ingest, request_scan, get_rss_settings, save_rss_settings, get_last_scan, cleanup_old_items, is_valid_feed_url
 
 main_bp = Blueprint('main', __name__)
 SERVER_BOOT_ID = uuid.uuid4().hex
@@ -85,7 +84,6 @@ active_chat_id = None
 active_generation_profile_id = None
 last_completed_notification = None
 
-last_ui_ping = time.time()
 
 try:
     tokenizer = tiktoken.get_encoding("cl100k_base")
@@ -210,61 +208,7 @@ def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, acti
         )
 
 
-def evaluate_news_importance(title, summary):
-    prompt = f"Evaluate the importance of this news from 1 to 10. Return ONLY a single number. Title: {title} Summary: {summary}"
-    try:
-        ai_options = get_chat_options()
-        context = build_ai_context(prompt, ai_options)
-        client = get_ollama_client()
-        res = client.chat(
-            model=get_setting("default_model"),
-            messages=[{"role": "user", "content": prompt + ("\n\n" + context if context else "")}],
-            options=build_ollama_options(ai_options, num_predict=5, num_ctx=4096),
-        )
-        match = re.search(r'\b(10|[1-9])\b', res['message']['content'])
-        score = int(match.group(1)) if match else 0
-        return score
-    except Exception:
-        return 0
-
-def rss_background_worker():
-    global last_ui_ping
-    while True:
-        if time.time() - last_ui_ping < 15:
-            time.sleep(5)
-            continue
-
-        for profile in get_profiles():
-            try:
-                with use_profile(profile.get("id", "default")):
-                    conn = connect_db()
-                    feeds = conn.execute("SELECT id, url FROM rss_feeds").fetchall()
-
-                    for feed_id, feed_url in feeds:
-                        feed = feedparser.parse(feed_url)
-                        for entry in feed.entries[:5]:
-                            link = entry.get('link', '')
-                            if not link or conn.execute("SELECT 1 FROM processed_rss_links WHERE link = ?", (link,)).fetchone():
-                                continue
-
-                            title = entry.get('title', '')
-                            summary = entry.get('summary', '')
-                            score = evaluate_news_importance(title, summary)
-                            if score >= 7:
-                                formatted_content = f"RSS\nTitle: {title}\nLink: {link}\nSummary: {summary}"
-                                add_document_to_db(formatted_content, f"RSS_{link}")
-                                domain = urllib.parse.urlparse(link).netloc
-                                conn.execute("INSERT INTO rss_archive (title, link, summary, source, added_at) VALUES (?, ?, ?, ?, ?)", (title, link, summary, domain, datetime.now()))
-
-                            conn.execute("INSERT OR IGNORE INTO processed_rss_links (link) VALUES (?)", (link,))
-                            conn.commit()
-                    conn.close()
-            except Exception as exc:
-                print(f"RSS worker error for profile {profile.get('id')}: {exc}")
-
-        time.sleep(300)
-
-threading.Thread(target=rss_background_worker, daemon=True).start()
+start_rss_service()
 
 @main_bp.route("/api/models/list", methods=["GET"])
 def list_models():
@@ -323,24 +267,44 @@ def delete_model():
 def get_rss_archive():
     conn = connect_db()
     conn.row_factory = sqlite3.Row
-    archive = [dict(row) for row in conn.execute("SELECT * FROM rss_archive ORDER BY added_at DESC").fetchall()]
+    archive = [dict(row) for row in conn.execute("SELECT id, title, link, summary, source, added_at, published_at FROM rss_archive ORDER BY COALESCE(published_at, added_at) DESC").fetchall()]
     conn.close()
     return jsonify({"success": True, "data": archive})
 
-@main_bp.route("/api/ping_ui", methods=["POST"])
-def ping_ui():
-    global last_ui_ping
-    last_ui_ping = time.time()
-    return jsonify({"status": "active"})
+@main_bp.route("/api/rss/settings", methods=["GET", "POST"])
+def rss_settings():
+    if request.method == "POST":
+        data = request.json or {}
+        try:
+            interval = data.get("interval_minutes")
+            cleanup = data.get("cleanup_enabled")
+            settings = save_rss_settings(
+                interval_minutes=int(interval) if interval is not None else None,
+                cleanup_enabled=bool(cleanup) if cleanup is not None else None,
+            )
+        except (TypeError, ValueError) as exc:
+            return jsonify({"success": False, "error": str(exc)}), 400
+        if settings["cleanup_enabled"]:
+            with user_ingest():
+                cleanup_old_items()
+        return jsonify({"success": True, "settings": settings, "last_scan": get_last_scan()})
+    return jsonify({"success": True, "settings": get_rss_settings(), "last_scan": get_last_scan()})
+
+@main_bp.route("/api/rss/scan", methods=["POST"])
+def rss_scan_now():
+    request_scan()
+    return jsonify({"success": True})
 
 @main_bp.route("/api/train_url", methods=["POST"])
 def api_train_url():
     url = request.json.get("url")
     if not url: return jsonify({"success": False})
-    content = scrape_webpage_content(url)
-    if content.startswith("[") and "error" in content.lower():
-        return jsonify({"success": False})
-    add_document_to_db(content, url)
+    with user_ingest():
+        content = scrape_webpage_content(url)
+        if not content or content.startswith("["):
+            return jsonify({"success": False})
+        if not add_document_to_db(content, url):
+            return jsonify({"success": False})
     return jsonify({"success": True})
 
 @main_bp.route("/api/rss", methods=["GET", "POST"])
@@ -348,15 +312,20 @@ def manage_rss():
     conn = connect_db()
     conn.row_factory = sqlite3.Row
     if request.method == "POST":
-        url = request.json.get("url")
+        url = str((request.json or {}).get("url") or "").strip()
+        if not is_valid_feed_url(url):
+            conn.close()
+            return jsonify({"success": False, "error": "invalid_url"}), 400
         try:
             conn.execute("INSERT INTO rss_feeds (url, added_at) VALUES (?, ?)", (url, datetime.now()))
             conn.commit()
-        except Exception:
-            pass
+        except sqlite3.IntegrityError:
+            conn.close()
+            return jsonify({"success": False, "error": "duplicate"}), 409
         conn.close()
+        request_scan()
         return jsonify({"success": True})
-        
+
     feeds = [dict(row) for row in conn.execute("SELECT id, url FROM rss_feeds").fetchall()]
     conn.close()
     return jsonify(feeds)
@@ -372,48 +341,50 @@ def delete_rss(feed_id):
 @main_bp.route("/api/train_document", methods=["POST"])
 def train_document():
     uploaded_file = request.files.get("file")
-    if uploaded_file and uploaded_file.filename:
+    if not uploaded_file or not uploaded_file.filename:
+        return jsonify({"success": False, "error": "Invalid file."})
+
+    with user_ingest():
         fp = os.path.join(get_upload_folder(), secure_filename(uploaded_file.filename))
         uploaded_file.save(fp)
         ext = os.path.splitext(fp)[1].lower()
-        
         file_content = ""
-        
-        if ext in IMAGE_EXTS:
-            b64 = encode_image_to_base64(fp)
-            client = get_ollama_client()
-            prompt = "Extract all text from this image and describe its contents in detail so it can be used for a knowledge base search."
-            
-            try:
-                ai_options = get_chat_options()
-                context = build_ai_context(prompt, ai_options)
-                image_prompt = prompt
-                if context:
-                    image_prompt += "\n\nOptional reference context (do not let it alter or invent image contents):\n" + context
-                res = client.chat(
-                    model=get_setting("default_model"),
-                    messages=[{"role": "user", "content": image_prompt, "images": [b64]}],
-                    options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192),
-                )
-                file_content = f"[Image Description: {uploaded_file.filename}]\n" + res['message']['content'].strip()
-            except Exception as e:
-                print(f"Image Analysis Error: {e}")
-                file_content = ""
-        else:
-            file_content = parse_document(fp, ext)
+        stored = False
 
-        if file_content:
-            add_document_to_db(file_content, uploaded_file.filename)
-        
-        if os.path.exists(fp):
-            os.remove(fp)
-            
-        if file_content:
-            return jsonify({"success": True, "message": f"{uploaded_file.filename} added to knowledge base."})
-        else:
-            return jsonify({"success": False, "error": "Could not extract content from the file."})
-        
-    return jsonify({"success": False, "error": "Invalid file."})
+        try:
+            if ext in IMAGE_EXTS:
+                b64 = encode_image_to_base64(fp)
+                client = get_ollama_client()
+                prompt = "Extract all text from this image and describe its contents in detail so it can be used for a knowledge base search."
+                try:
+                    ai_options = get_chat_options()
+                    context = build_ai_context(prompt, ai_options)
+                    image_prompt = prompt
+                    if context:
+                        image_prompt += "\n\nOptional reference context (do not let it alter or invent image contents):\n" + context
+                    res = client.chat(
+                        model=get_setting("default_model"),
+                        messages=[{"role": "user", "content": image_prompt, "images": [b64]}],
+                        options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192),
+                    )
+                    file_content = f"[Image Description: {uploaded_file.filename}]\n" + res['message']['content'].strip()
+                except Exception as e:
+                    print(f"Image Analysis Error: {e}")
+                    file_content = ""
+            else:
+                file_content = parse_document(fp, ext)
+
+            if file_content:
+                stored = add_document_to_db(file_content, uploaded_file.filename)
+        finally:
+            if os.path.exists(fp):
+                os.remove(fp)
+
+    if stored:
+        return jsonify({"success": True, "message": f"{uploaded_file.filename} added to knowledge base."})
+    if file_content:
+        return jsonify({"success": False, "error": "Could not store the document in the knowledge base."})
+    return jsonify({"success": False, "error": "Could not extract content from the file."})
 
 @main_bp.route("/api/kb/sources", methods=["GET"])
 def get_kb_sources():
@@ -439,9 +410,12 @@ def view_kb_source():
 @main_bp.route("/api/rss/archive/<int:item_id>", methods=["DELETE"])
 def delete_rss_archive_item(item_id):
     conn = connect_db()
+    row = conn.execute("SELECT link FROM rss_archive WHERE id = ?", (item_id,)).fetchone()
     conn.execute("DELETE FROM rss_archive WHERE id = ?", (item_id,))
     conn.commit()
     conn.close()
+    if row and row[0]:
+        delete_document_by_source(f"RSS_{row[0]}")
     return jsonify({"success": True})
 
 @main_bp.route("/api/system_status", methods=["GET"])

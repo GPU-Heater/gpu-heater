@@ -25,12 +25,6 @@ async function handleVisibilityChange() {
     }
 }
 
-setInterval(() => {
-    if (document.visibilityState === 'visible') {
-        fetch('/api/ping_ui', { method: 'POST' }).catch(() => {});
-    }
-}, 10000);
-fetch('/api/ping_ui', { method: 'POST' }).catch(() => {});
 
 function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');

@@ -19,6 +19,33 @@ function switchDmTab(tab) {
     } else if (tab === 'rss') {
         loadRssFeeds();
         loadRssArchive();
+        loadRssSettings();
+    }
+}
+
+function createEl(tag, styleText, text) {
+    const el = document.createElement(tag);
+    if (styleText) el.style.cssText = styleText;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
+}
+
+function createIconButton(className, iconClass, onClick, styleText) {
+    const btn = createEl('button', styleText);
+    btn.className = className;
+    const icon = document.createElement('i');
+    icon.className = iconClass;
+    btn.appendChild(icon);
+    btn.addEventListener('click', onClick);
+    return btn;
+}
+
+function safeHttpUrl(url) {
+    try {
+        const parsed = new URL(url);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : '#';
+    } catch (e) {
+        return '#';
     }
 }
 
@@ -115,17 +142,21 @@ function renderPaginatedKbList({ containerId, items, page, indicatorId, prevBtnI
         list.innerHTML = `<div style="text-align:center; opacity:0.5; font-size:12px; padding: 15px;">${t('dm_no_data')}</div>`;
     } else {
         pageItems.forEach(item => {
-            list.innerHTML += `
-                <div class="dm-list-item">
-                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:75%;" title="${item}">
-                        <i class="fas ${type === 'url' ? 'fa-link' : 'fa-file'}"></i> ${item}
-                    </span>
-                    <div class="dm-list-actions">
-                        <button class="btn-secondary btn-compact" onclick="viewKbSource('${item}')"><i class="fas fa-eye"></i></button>
-                        <button class="btn-secondary btn-compact" style="color:var(--danger);" onclick="deleteKbSource('${item}')"><i class="fas fa-trash"></i></button>
-                    </div>
-                </div>
-            `;
+            const row = createEl('div');
+            row.className = 'dm-list-item';
+            const label = createEl('span', 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:75%;');
+            label.title = item;
+            const icon = document.createElement('i');
+            icon.className = `fas ${type === 'url' ? 'fa-link' : 'fa-file'}`;
+            label.appendChild(icon);
+            label.appendChild(document.createTextNode(' ' + item));
+            const actions = createEl('div');
+            actions.className = 'dm-list-actions';
+            actions.appendChild(createIconButton('btn-secondary btn-compact', 'fas fa-eye', () => viewKbSource(item)));
+            actions.appendChild(createIconButton('btn-secondary btn-compact', 'fas fa-trash', () => deleteKbSource(item), 'color:var(--danger);'));
+            row.appendChild(label);
+            row.appendChild(actions);
+            list.appendChild(row);
         });
     }
 
@@ -191,7 +222,9 @@ async function deleteKbSource(source) {
 }
 
 async function viewKbSource(source) {
-    document.getElementById('viewContentTitle').innerHTML = `<i class="fas fa-eye"></i> ${source}`;
+    const titleEl = document.getElementById('viewContentTitle');
+    titleEl.innerHTML = '<i class="fas fa-eye"></i> ';
+    titleEl.appendChild(document.createTextNode(source));
     document.getElementById('viewContentBody').innerText = "...";
     document.getElementById('viewContentModal').style.display = 'flex';
     try {
@@ -209,43 +242,98 @@ async function loadRssFeeds() {
         const res = await fetch('/api/rss');
         const data = await res.json();
         list.innerHTML = '';
-        if(data.length === 0) {
-            list.innerHTML = `<div style="padding:10px; opacity:0.5; font-size:12px; text-align:center;">${t('rss_no_data')}</div>`;
+        if (!Array.isArray(data) || data.length === 0) {
+            list.appendChild(createEl('div', 'padding:10px; opacity:0.5; font-size:12px; text-align:center;', t('rss_no_data')));
             return;
         }
         data.forEach(feed => {
-            const el = document.createElement('div');
-            el.style.display = 'flex';
-            el.style.justifyContent = 'space-between';
-            el.style.alignItems = 'center';
-            el.style.padding = '5px';
-            el.style.borderBottom = '1px solid var(--border)';
-            el.style.fontSize = '12px';
-            
-            el.innerHTML = `
-                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:80%;" title="${feed.url}">${feed.url}</span>
-                <button onclick="deleteRssFeed(${feed.id})" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i class="fas fa-trash"></i></button>
-            `;
+            const el = createEl('div', 'display:flex; justify-content:space-between; align-items:center; padding:5px; border-bottom:1px solid var(--border); font-size:12px;');
+            const label = createEl('span', 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:80%;', feed.url);
+            label.title = feed.url;
+            el.appendChild(label);
+            el.appendChild(createIconButton('', 'fas fa-trash', () => deleteRssFeed(feed.id), 'background:none; border:none; color:var(--danger); cursor:pointer;'));
             list.appendChild(el);
         });
-    } catch(e) {}
+    } catch (e) {
+        list.innerHTML = '';
+        list.appendChild(createEl('div', 'padding:10px; opacity:0.5; font-size:12px; text-align:center;', t('toast_conn_error')));
+    }
 }
 
 async function addRssFeed() {
-    const url = document.getElementById('dmRssInput').value;
-    if(!url) return;
+    const input = document.getElementById('dmRssInput');
+    const url = (input.value || '').trim();
+    if (!url) return;
     try {
-        await fetch('/api/rss', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: url}) });
-        document.getElementById('dmRssInput').value = '';
+        const res = await fetch('/api/rss', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url: url}) });
+        const data = await res.json();
+        if (!data.success) {
+            showToast(data.error === 'duplicate' ? t('rss_duplicate') : t('rss_invalid_url'), "warning");
+            return;
+        }
+        input.value = '';
+        showToast(t('rss_scan_started'), "success");
         loadRssFeeds();
-    } catch(e) {}
+        setTimeout(loadRssArchive, 15000);
+    } catch (e) {
+        showToast(t('toast_conn_error'), "warning");
+    }
 }
 
 async function deleteRssFeed(id) {
     try {
         await fetch(`/api/rss/${id}`, { method: 'DELETE' });
         loadRssFeeds();
-    } catch(e) {}
+    } catch (e) {}
+}
+
+function renderRssLastScan(lastScan) {
+    const el = document.getElementById('rssLastScan');
+    if (el) el.textContent = lastScan ? `${t('rss_last_scan')} ${lastScan}` : '';
+}
+
+async function loadRssSettings() {
+    try {
+        const res = await fetch('/api/rss/settings');
+        const data = await res.json();
+        if (data.success) {
+            document.getElementById('rssIntervalInput').value = data.settings.interval_minutes;
+            document.getElementById('rssCleanupToggle').checked = !!data.settings.cleanup_enabled;
+            renderRssLastScan(data.last_scan);
+        }
+    } catch (e) {}
+}
+
+async function saveRssSettings() {
+    const interval = parseInt(document.getElementById('rssIntervalInput').value, 10);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
+        showToast(t('rss_interval_invalid'), "warning");
+        return;
+    }
+    const cleanup = document.getElementById('rssCleanupToggle').checked;
+    try {
+        const res = await fetch('/api/rss/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({interval_minutes: interval, cleanup_enabled: cleanup}) });
+        const data = await res.json();
+        if (data.success) {
+            showToast(t('rss_settings_saved'), "success");
+            renderRssLastScan(data.last_scan);
+            if (cleanup) loadRssArchive();
+        } else {
+            showToast(data.error || t('rss_interval_invalid'), "warning");
+        }
+    } catch (e) {
+        showToast(t('toast_conn_error'), "warning");
+    }
+}
+
+async function scanRssNow() {
+    try {
+        await fetch('/api/rss/scan', { method: 'POST' });
+        showToast(t('rss_scan_started'), "success");
+        setTimeout(() => { loadRssArchive(); loadRssSettings(); }, 15000);
+    } catch (e) {
+        showToast(t('toast_conn_error'), "warning");
+    }
 }
 
 async function loadRssArchive() {
@@ -261,14 +349,12 @@ async function loadRssArchive() {
     } catch (e) {}
 }
 
-async function deleteRssArchiveItem(id, link) {
-    const confirmMsg = `${t('dm_confirm_delete')} this article?`;
-    if(!confirm(confirmMsg)) return;
+async function deleteRssArchiveItem(id) {
+    if (!confirm(t('rss_confirm_delete_article'))) return;
     try {
         await fetch(`/api/rss/archive/${id}`, { method: 'DELETE' });
-        await fetch('/api/kb/source', { method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({source: `RSS_${link}`}) });
         loadRssArchive();
-    } catch(e) {}
+    } catch (e) {}
 }
 
 function changeRssPage(direction) {
@@ -290,24 +376,26 @@ function renderRssArchive() {
     const pageItems = rssFilteredData.slice(startIndex, startIndex + RSS_PAGE_SIZE);
 
     if (pageItems.length === 0) {
-        list.innerHTML = `<div style="text-align:center; padding:15px; opacity:0.6; font-size:12px;">${t('rss_no_data')}</div>`;
+        list.appendChild(createEl('div', 'text-align:center; padding:15px; opacity:0.6; font-size:12px;', t('rss_no_data')));
     } else {
         pageItems.forEach(item => {
-            const div = document.createElement('div');
-            div.style.cssText = "background:var(--bg-panel); padding:12px; border-radius:6px; border:1px solid var(--border);";
-            div.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;">
-                    <a href="${item.link}" target="_blank" style="color:var(--accent); font-weight:600; font-size:13px; text-decoration:none;">
-                        ${item.title || t('untitled')}
-                    </a>
-                    <div style="display:flex; gap: 5px;">
-                        <button class="btn-secondary btn-compact" onclick="viewKbSource('RSS_${item.link}')"><i class="fas fa-eye"></i></button>
-                        <button class="btn-secondary btn-compact" style="color:var(--danger);" onclick="deleteRssArchiveItem(${item.id}, '${item.link}')"><i class="fas fa-trash"></i></button>
-                    </div>
-                </div>
-                <div style="font-size:11px; color:var(--text-muted); margin-bottom:4px;">${item.source || t('rss_unknown_source')}</div>
-                <div style="font-size:12px; color:var(--text-main); opacity:0.8;">${item.summary || ''}</div>
-            `;
+            const div = createEl('div', 'background:var(--bg-panel); padding:12px; border-radius:6px; border:1px solid var(--border);');
+            const header = createEl('div', 'display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px;');
+            const link = createEl('a', 'color:var(--accent); font-weight:600; font-size:13px; text-decoration:none;', item.title || t('untitled'));
+            link.href = safeHttpUrl(item.link);
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            const actions = createEl('div', 'display:flex; gap:5px;');
+            actions.appendChild(createIconButton('btn-secondary btn-compact', 'fas fa-eye', () => viewKbSource(`RSS_${item.link}`)));
+            actions.appendChild(createIconButton('btn-secondary btn-compact', 'fas fa-trash', () => deleteRssArchiveItem(item.id), 'color:var(--danger);'));
+            header.appendChild(link);
+            header.appendChild(actions);
+            const dateText = item.published_at || item.added_at || '';
+            const meta = createEl('div', 'font-size:11px; color:var(--text-muted); margin-bottom:4px;', `${item.source || t('rss_unknown_source')}${dateText ? ' · ' + String(dateText).slice(0, 16) : ''}`);
+            const summary = createEl('div', 'font-size:12px; color:var(--text-main); opacity:0.8;', item.summary || '');
+            div.appendChild(header);
+            div.appendChild(meta);
+            div.appendChild(summary);
             list.appendChild(div);
         });
     }

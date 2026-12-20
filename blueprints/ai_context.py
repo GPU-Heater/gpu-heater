@@ -43,8 +43,9 @@ def build_ai_context(prompt, options=None):
 
     if active_options.get("useKnowledgeBase"):
         try:
-            from blueprints.knowledge_base import search_knowledge_base
-            documents = search_knowledge_base(prompt)
+            from blueprints.knowledge_base import search_knowledge_base_entries
+            from blueprints.rss_service import expand_knowledge_entries
+            documents = expand_knowledge_entries(search_knowledge_base_entries(prompt))
             if documents:
                 sections.append("[Profile Knowledge Base Results]\n" + documents)
         except Exception as exc:

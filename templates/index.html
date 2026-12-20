@@ -440,7 +440,26 @@
                         <i class="fas fa-plus"></i> <span data-i18n="add_rss_btn">Add RSS</span>
                     </button>
                 </div>
-                <div id="rssFeedList" style="max-height:120px; overflow-y:auto; background:var(--bg-panel); border-radius:4px; padding:5px; border:1px solid var(--border); margin-bottom: 25px;"></div>
+                <div id="rssFeedList" style="max-height:120px; overflow-y:auto; background:var(--bg-panel); border-radius:4px; padding:5px; border:1px solid var(--border); margin-bottom: 15px;"></div>
+
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom: 25px; padding:10px; background:var(--bg-panel); border-radius:4px; border:1px solid var(--border); font-size:12px;">
+                    <label style="display:flex; align-items:center; gap:6px;">
+                        <span data-i18n="rss_interval_lbl">Scan interval</span>
+                        <input type="number" id="rssIntervalInput" min="1" max="10080" step="1" value="30" style="width:80px; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--bg-input); color:var(--text-main);">
+                        <span data-i18n="rss_minutes">min</span>
+                    </label>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="checkbox" id="rssCleanupToggle">
+                        <span data-i18n="rss_cleanup_lbl">Delete content older than 1 year</span>
+                    </label>
+                    <button class="btn-primary btn-compact" onclick="saveRssSettings()">
+                        <i class="fas fa-save"></i> <span data-i18n="rss_save_settings">Save</span>
+                    </button>
+                    <button class="btn-secondary btn-compact" onclick="scanRssNow()">
+                        <i class="fas fa-sync"></i> <span data-i18n="rss_scan_now">Scan now</span>
+                    </button>
+                    <span id="rssLastScan" style="opacity:0.6; margin-left:auto;"></span>
+                </div>
                 
                 <h4 style="margin-bottom: 10px; font-size: 13px; color: var(--text-muted);">
                     <i class="fas fa-archive"></i> <span data-i18n="dm_processed_rss_lbl">Processed High-Priority Articles</span>

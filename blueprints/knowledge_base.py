@@ -13,6 +13,7 @@ EMBED_BATCH_SIZE = 32
 _clients = {}
 _collections = {}
 _collection_lock = threading.RLock()
+_write_lock = threading.RLock()
 
 
 def _migrate_legacy_collection(client, collection):
@@ -71,35 +72,53 @@ def add_document_to_db(text, filename):
     chunks = [text[i:i + CHUNK_SIZE] for i in range(0, len(text), CHUNK_SIZE)]
     chunks = [chunk for chunk in chunks if chunk.strip()]
     if not chunks:
-        return
-    collection = _get_collection()
+        return False
+    prepared = []
     for start in range(0, len(chunks), EMBED_BATCH_SIZE):
         batch = chunks[start:start + EMBED_BATCH_SIZE]
         try:
             embeddings = embed_texts(batch)
         except Exception as e:
             print(f"Embedding Error: {e}")
-            return
-        collection.add(
-            embeddings=embeddings,
-            documents=batch,
-            metadatas=[{"source": filename} for _ in batch],
-            ids=[str(uuid.uuid4()) for _ in batch],
-        )
+            return False
+        if not embeddings or len(embeddings) != len(batch):
+            print(f"Embedding Error: no vectors returned for {filename}")
+            return False
+        prepared.append((batch, embeddings))
+    with _write_lock:
+        collection = _get_collection()
+        for batch, embeddings in prepared:
+            collection.add(
+                embeddings=embeddings,
+                documents=batch,
+                metadatas=[{"source": filename} for _ in batch],
+                ids=[str(uuid.uuid4()) for _ in batch],
+            )
+    return True
 
 
-def search_knowledge_base(query, n_results=3):
+def search_knowledge_base_entries(query, n_results=3):
     emb = get_embedding(query)
     if not emb:
-        return ""
+        return []
     collection = _get_collection()
     count = collection.count()
     if count == 0:
-        return ""
-    results = collection.query(query_embeddings=[emb], n_results=min(n_results, count))
-    if results and results.get('documents') and results['documents'][0]:
-        return "\n\n".join(results['documents'][0])
-    return ""
+        return []
+    results = collection.query(query_embeddings=[emb], n_results=min(n_results, count), include=["documents", "metadatas"])
+    documents = (results.get("documents") or [[]])[0] or []
+    metadatas = (results.get("metadatas") or [[]])[0] or []
+    entries = []
+    for index, document in enumerate(documents):
+        if not document:
+            continue
+        meta = metadatas[index] if index < len(metadatas) and metadatas[index] else {}
+        entries.append({"document": document, "source": meta.get("source", "")})
+    return entries
+
+
+def search_knowledge_base(query, n_results=3):
+    return "\n\n".join(entry["document"] for entry in search_knowledge_base_entries(query, n_results))
 
 
 def get_all_sources():
@@ -112,7 +131,8 @@ def get_all_sources():
 
 
 def delete_document_by_source(source):
-    _get_collection().delete(where={"source": source})
+    with _write_lock:
+        _get_collection().delete(where={"source": source})
 
 
 def get_document_content(source):
