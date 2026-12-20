@@ -6,6 +6,11 @@ from blueprints.config import get_knowledge_db_path
 from blueprints.ai_models import embed_texts, EMBEDDING_MODEL_NAME
 
 COLLECTION_NAME = "document_knowledge_bge_m3"
+NEWS_COLLECTION_NAME = "rss_news_bge_m3"
+NEWS_SOURCE_PREFIX = "RSS_"
+NEWS_MIGRATION_MARKER = ".rss_news_split_done"
+KIND_DOCUMENTS = "documents"
+KIND_NEWS = "news"
 LEGACY_COLLECTION_NAME = "document_knowledge"
 CHUNK_SIZE = 1000
 EMBED_BATCH_SIZE = 32
@@ -41,22 +46,67 @@ def _migrate_legacy_collection(client, collection):
         print(f"Knowledge base migration warning: {exc}")
 
 
-def _get_collection():
+def _create_collection(client, name):
+    return client.get_or_create_collection(
+        name=name,
+        metadata={"hnsw:space": "cosine", "embedding_model": EMBEDDING_MODEL_NAME},
+    )
+
+
+def _split_news_out(path, documents, news):
+    marker = os.path.join(path, NEWS_MIGRATION_MARKER)
+    if os.path.exists(marker):
+        return
+    try:
+        data = documents.get(include=["documents", "metadatas", "embeddings"])
+        ids = data.get("ids") or []
+        docs = data.get("documents")
+        metas = data.get("metadatas")
+        embeds = data.get("embeddings")
+        docs = list(docs) if docs is not None else []
+        metas = list(metas) if metas is not None else []
+        embeds = list(embeds) if embeds is not None else []
+        selected = [
+            i for i, meta in enumerate(metas)
+            if meta and str(meta.get("source", "")).startswith(NEWS_SOURCE_PREFIX)
+        ]
+        for start in range(0, len(selected), EMBED_BATCH_SIZE):
+            batch = selected[start:start + EMBED_BATCH_SIZE]
+            news.add(
+                ids=[ids[i] for i in batch],
+                documents=[docs[i] for i in batch],
+                metadatas=[metas[i] for i in batch],
+                embeddings=[list(embeds[i]) for i in batch],
+            )
+            documents.delete(ids=[ids[i] for i in batch])
+        with open(marker, "w", encoding="utf-8") as marker_file:
+            marker_file.write(f"Moved {len(selected)} RSS chunks to {NEWS_COLLECTION_NAME}.\n")
+        if selected:
+            print(f"Knowledge base: moved {len(selected)} RSS chunks to the news collection.")
+    except Exception as exc:
+        print(f"News collection migration warning: {exc}")
+
+
+def _get_collection(kind=KIND_DOCUMENTS):
     path = os.path.abspath(get_knowledge_db_path())
     with _collection_lock:
-        collection = _collections.get(path)
-        if collection is None:
+        collections = _collections.get(path)
+        if collections is None:
             client = _clients.get(path)
             if client is None:
                 client = chromadb.PersistentClient(path=path)
                 _clients[path] = client
-            collection = client.get_or_create_collection(
-                name=COLLECTION_NAME,
-                metadata={"hnsw:space": "cosine", "embedding_model": EMBEDDING_MODEL_NAME},
-            )
-            _migrate_legacy_collection(client, collection)
-            _collections[path] = collection
-        return collection
+            documents = _create_collection(client, COLLECTION_NAME)
+            _migrate_legacy_collection(client, documents)
+            news = _create_collection(client, NEWS_COLLECTION_NAME)
+            _split_news_out(path, documents, news)
+            collections = {KIND_DOCUMENTS: documents, KIND_NEWS: news}
+            _collections[path] = collections
+        return collections[kind]
+
+
+def _kind_for_source(source):
+    return KIND_NEWS if str(source or "").startswith(NEWS_SOURCE_PREFIX) else KIND_DOCUMENTS
 
 
 def get_embedding(text):
@@ -86,7 +136,7 @@ def add_document_to_db(text, filename):
             return False
         prepared.append((batch, embeddings))
     with _write_lock:
-        collection = _get_collection()
+        collection = _get_collection(_kind_for_source(filename))
         for batch, embeddings in prepared:
             collection.add(
                 embeddings=embeddings,
@@ -97,11 +147,11 @@ def add_document_to_db(text, filename):
     return True
 
 
-def search_knowledge_base_entries(query, n_results=3):
+def search_knowledge_base_entries(query, n_results=3, kind=KIND_DOCUMENTS):
     emb = get_embedding(query)
     if not emb:
         return []
-    collection = _get_collection()
+    collection = _get_collection(kind)
     count = collection.count()
     if count == 0:
         return []
@@ -121,8 +171,12 @@ def search_knowledge_base(query, n_results=3):
     return "\n\n".join(entry["document"] for entry in search_knowledge_base_entries(query, n_results))
 
 
-def get_all_sources():
-    results = _get_collection().get(include=['metadatas'])
+def search_news_entries(query, n_results=3):
+    return search_knowledge_base_entries(query, n_results, kind=KIND_NEWS)
+
+
+def get_all_sources(kind=KIND_DOCUMENTS):
+    results = _get_collection(kind).get(include=['metadatas'])
     sources = set()
     for meta in results.get('metadatas', []):
         if meta and 'source' in meta:
@@ -132,10 +186,10 @@ def get_all_sources():
 
 def delete_document_by_source(source):
     with _write_lock:
-        _get_collection().delete(where={"source": source})
+        _get_collection(_kind_for_source(source)).delete(where={"source": source})
 
 
 def get_document_content(source):
-    results = _get_collection().get(where={"source": source}, include=['documents'])
+    results = _get_collection(_kind_for_source(source)).get(where={"source": source}, include=['documents'])
     docs = results.get('documents', [])
     return "\n\n--- Chunk Separator ---\n\n".join(docs)

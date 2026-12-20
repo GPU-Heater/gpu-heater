@@ -6,6 +6,7 @@ DEFAULT_CHAT_OPTIONS = {
     "webSearch": False,
     "archiveSearch": False,
     "useKnowledgeBase": False,
+    "useNews": False,
     "useContext": False,
     "autoLearn": False,
     "unlimitedToken": False,

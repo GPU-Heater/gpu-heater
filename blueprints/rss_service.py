@@ -22,6 +22,8 @@ MAX_INTERVAL_MINUTES = 10080
 RETENTION_DAYS = 365
 FEED_TIMEOUT = (10, 20)
 SCHEDULER_TICK_SECONDS = 30
+IDLE_POLL_SECONDS = 3
+DEFAULT_PROFILE_ID = "default"
 SUMMARY_MAX_CHARS = 2000
 ARTICLE_MAX_CHARS = 6000
 ENRICH_CACHE_TTL = 6 * 3600
@@ -38,8 +40,9 @@ _user_ingest_count = 0
 _wake_event = threading.Event()
 _force_profiles = set()
 _force_lock = threading.Lock()
-_last_scan = {}
+_last_scan = {"value": None}
 _scan_lock = threading.Lock()
+_busy_checker = {"fn": lambda: False}
 _enrich_cache = {}
 _enrich_lock = threading.Lock()
 _started = False
@@ -65,31 +68,57 @@ def _wait_for_user_ingest():
             _ingest_cond.wait()
 
 
-def get_rss_settings():
+def set_busy_checker(fn):
+    _busy_checker["fn"] = fn
+
+
+def is_system_busy():
     try:
-        interval = int(get_setting("rss_interval_minutes") or DEFAULT_INTERVAL_MINUTES)
-    except (TypeError, ValueError):
-        interval = DEFAULT_INTERVAL_MINUTES
-    interval = max(MIN_INTERVAL_MINUTES, min(MAX_INTERVAL_MINUTES, interval))
+        return bool(_busy_checker["fn"]())
+    except Exception:
+        return False
+
+
+def get_scan_interval_minutes():
+    with use_profile(DEFAULT_PROFILE_ID):
+        try:
+            interval = int(get_setting("rss_interval_minutes") or DEFAULT_INTERVAL_MINUTES)
+        except (TypeError, ValueError):
+            interval = DEFAULT_INTERVAL_MINUTES
+    return max(MIN_INTERVAL_MINUTES, min(MAX_INTERVAL_MINUTES, interval))
+
+
+def can_edit_interval():
+    return get_active_profile_id() == DEFAULT_PROFILE_ID
+
+
+def get_rss_settings():
     cleanup = str(get_setting("rss_cleanup_enabled")).lower() == "true"
-    return {"interval_minutes": interval, "cleanup_enabled": cleanup}
+    return {
+        "interval_minutes": get_scan_interval_minutes(),
+        "interval_editable": can_edit_interval(),
+        "cleanup_enabled": cleanup,
+    }
 
 
 def save_rss_settings(interval_minutes=None, cleanup_enabled=None):
     if interval_minutes is not None:
         interval = int(interval_minutes)
-        if interval < MIN_INTERVAL_MINUTES or interval > MAX_INTERVAL_MINUTES:
-            raise ValueError(f"Interval must be between {MIN_INTERVAL_MINUTES} and {MAX_INTERVAL_MINUTES} minutes.")
-        set_setting("rss_interval_minutes", str(interval))
+        if interval != get_scan_interval_minutes():
+            if not can_edit_interval():
+                raise PermissionError("The scan interval can only be changed from the default profile.")
+            if interval < MIN_INTERVAL_MINUTES or interval > MAX_INTERVAL_MINUTES:
+                raise ValueError(f"Interval must be between {MIN_INTERVAL_MINUTES} and {MAX_INTERVAL_MINUTES} minutes.")
+            set_setting("rss_interval_minutes", str(interval))
     if cleanup_enabled is not None:
         set_setting("rss_cleanup_enabled", "true" if cleanup_enabled else "false")
     _wake_event.set()
     return get_rss_settings()
 
 
-def get_last_scan(profile_id=None):
+def get_last_scan():
     with _scan_lock:
-        ts = _last_scan.get(profile_id or get_active_profile_id())
+        ts = _last_scan["value"]
     return datetime.fromtimestamp(ts).isoformat(sep=" ", timespec="seconds") if ts else None
 
 
@@ -217,10 +246,14 @@ def cleanup_old_items(profile_id=None):
         conn.close()
 
 
+class ScanInterrupted(Exception):
+    pass
+
+
 def scan_profile(profile_id):
-    settings = get_rss_settings()
-    cutoff = datetime.now() - timedelta(days=RETENTION_DAYS) if settings["cleanup_enabled"] else None
-    if settings["cleanup_enabled"]:
+    cleanup_enabled = str(get_setting("rss_cleanup_enabled")).lower() == "true"
+    cutoff = datetime.now() - timedelta(days=RETENTION_DAYS) if cleanup_enabled else None
+    if cleanup_enabled:
         try:
             cleanup_old_items(profile_id)
         except Exception as exc:
@@ -231,6 +264,8 @@ def scan_profile(profile_id):
         feeds = conn.execute("SELECT id, url FROM rss_feeds").fetchall()
         queued = 0
         for feed_id, feed_url in feeds:
+            if is_system_busy():
+                raise ScanInterrupted()
             try:
                 entries = fetch_feed(feed_url)
             except Exception as exc:
@@ -302,11 +337,19 @@ def _store_item(item):
             conn.close()
 
 
+def _wait_until_idle():
+    while True:
+        _wait_for_user_ingest()
+        if not is_system_busy():
+            return
+        time.sleep(IDLE_POLL_SECONDS)
+
+
 def _writer_loop():
     while True:
         item = _write_queue.get()
         try:
-            _wait_for_user_ingest()
+            _wait_until_idle()
             _store_item(item)
         except Exception as exc:
             print(f"RSS store error ({item.get('link')}): {exc}")
@@ -317,31 +360,51 @@ def _writer_loop():
             _write_queue.task_done()
 
 
+def _scan_profiles(profile_ids):
+    for profile_id in profile_ids:
+        if is_system_busy():
+            raise ScanInterrupted()
+        try:
+            with use_profile(profile_id):
+                init_db()
+                scan_profile(profile_id)
+        except ScanInterrupted:
+            raise
+        except Exception as exc:
+            print(f"RSS worker error for profile {profile_id}: {exc}")
+
+
 def _scheduler_loop():
     while True:
-        with _force_lock:
-            forced = set(_force_profiles)
-            _force_profiles.clear()
+        waiting_for_idle = False
         try:
-            profiles = get_profiles()
+            with _force_lock:
+                forced = set(_force_profiles)
+            with _scan_lock:
+                last = _last_scan["value"]
+            interval = get_scan_interval_minutes() * 60
+            due = last is None or time.time() - last >= interval
+            if due or forced:
+                if is_system_busy():
+                    waiting_for_idle = True
+                else:
+                    if due:
+                        profile_ids = [p.get("id", DEFAULT_PROFILE_ID) for p in get_profiles()]
+                    else:
+                        known = {p.get("id", DEFAULT_PROFILE_ID) for p in get_profiles()}
+                        profile_ids = [pid for pid in forced if pid in known]
+                    try:
+                        _scan_profiles(profile_ids)
+                        with _force_lock:
+                            _force_profiles.difference_update(forced)
+                        if due:
+                            with _scan_lock:
+                                _last_scan["value"] = time.time()
+                    except ScanInterrupted:
+                        waiting_for_idle = True
         except Exception as exc:
-            print(f"RSS profile listing error: {exc}")
-            profiles = []
-        for profile in profiles:
-            profile_id = profile.get("id", "default")
-            try:
-                with use_profile(profile_id):
-                    init_db()
-                    interval = get_rss_settings()["interval_minutes"] * 60
-                    with _scan_lock:
-                        last = _last_scan.get(profile_id)
-                    if profile_id in forced or last is None or time.time() - last >= interval:
-                        with _scan_lock:
-                            _last_scan[profile_id] = time.time()
-                        scan_profile(profile_id)
-            except Exception as exc:
-                print(f"RSS worker error for profile {profile_id}: {exc}")
-        _wake_event.wait(SCHEDULER_TICK_SECONDS)
+            print(f"RSS scheduler error: {exc}")
+        _wake_event.wait(IDLE_POLL_SECONDS if waiting_for_idle else SCHEDULER_TICK_SECONDS)
         _wake_event.clear()
 
 
@@ -384,20 +447,20 @@ def _resolve_article_url(title, link):
     return None
 
 
-def _cached_article(link):
+def _cached_article(cache_key):
     with _enrich_lock:
-        cached = _enrich_cache.get(link)
+        cached = _enrich_cache.get(cache_key)
         if cached and time.time() - cached[0] < ENRICH_CACHE_TTL:
             return cached[1], cached[2], True
     return None, None, False
 
 
-def _cache_article(link, url, content):
+def _cache_article(cache_key, url, content):
     with _enrich_lock:
         if len(_enrich_cache) >= ENRICH_CACHE_LIMIT:
             oldest = min(_enrich_cache, key=lambda k: _enrich_cache[k][0])
             _enrich_cache.pop(oldest, None)
-        _enrich_cache[link] = (time.time(), url, content)
+        _enrich_cache[cache_key] = (time.time(), url, content)
 
 
 def _load_archive_item(link):
@@ -413,7 +476,7 @@ def _load_archive_item(link):
     return {"title": row[0] or "", "summary": row[1] or "", "published_at": row[2] or row[3] or ""}
 
 
-def _enrich_rss(link, fallback_document):
+def _enrich_rss(link, fallback_document, web_search):
     from blueprints.utils import scrape_webpage_content
     item = _load_archive_item(link)
     if item is None:
@@ -424,52 +487,54 @@ def _enrich_rss(link, fallback_document):
         header.append(f"Published: {item['published_at']}")
     if item["summary"]:
         header.append(f"Summary: {item['summary']}")
-    if not item["title"]:
-        return "\n".join(header)
 
-    url, content, hit = _cached_article(link)
+    cache_key = (link, bool(web_search))
+    url, content, hit = _cached_article(cache_key)
     if not hit:
-        url = _resolve_article_url(item["title"], link)
+        if web_search:
+            url = _resolve_article_url(item["title"], link) if item["title"] else None
+        else:
+            url = link
         content = None
         if url:
             scraped = scrape_webpage_content(url, max_chars=ARTICLE_MAX_CHARS)
             if scraped and not scraped.startswith("["):
                 content = scraped
-        _cache_article(link, url, content)
+        _cache_article(cache_key, url, content)
 
     if content:
-        header.append(f"Article content (verified via title search, from {url}):\n{content}")
+        source_note = "verified via web search" if web_search else "from the RSS link"
+        header.append(f"Article content ({source_note}, {url}):\n{content}")
+    elif web_search and not url:
+        header.append("Note: The headline could not be found by web search; only the RSS summary is available.")
     else:
-        header.append("Note: The headline could not be verified by web search; only the RSS summary is available.")
+        header.append("Note: The article page could not be read; only the RSS summary is available.")
     return "\n".join(header)
 
 
-def expand_knowledge_entries(entries):
-    blocks = []
-    rss_links = []
-    rss_fallback = {}
+def build_news_context(entries, web_search=False):
+    links = []
+    fallback = {}
     for entry in entries:
         source = entry.get("source") or ""
-        if source.startswith("RSS_"):
-            link = source[4:]
-            if link not in rss_fallback:
-                rss_links.append(link)
-                rss_fallback[link] = entry.get("document", "")
-                blocks.append(("rss", link))
-        else:
-            blocks.append(("doc", entry.get("document", "")))
-    enriched = {}
-    if rss_links:
-        profile_id = get_active_profile_id()
+        if not source.startswith("RSS_"):
+            continue
+        link = source[4:]
+        if link not in fallback:
+            links.append(link)
+            fallback[link] = entry.get("document", "")
+    if not links:
+        return ""
+    profile_id = get_active_profile_id()
 
-        def run(link):
-            with use_profile(profile_id):
-                try:
-                    return link, _enrich_rss(link, rss_fallback[link])
-                except Exception as exc:
-                    print(f"RSS enrichment error ({link}): {exc}")
-                    return link, rss_fallback[link]
+    def run(link):
+        with use_profile(profile_id):
+            try:
+                return _enrich_rss(link, fallback[link], web_search)
+            except Exception as exc:
+                print(f"RSS enrichment error ({link}): {exc}")
+                return fallback[link]
 
-        with ThreadPoolExecutor(max_workers=min(3, len(rss_links))) as pool:
-            enriched = dict(pool.map(run, rss_links))
-    return "\n\n".join(enriched.get(value, "") if kind == "rss" else value for kind, value in blocks if value)
+    with ThreadPoolExecutor(max_workers=min(3, len(links))) as pool:
+        blocks = list(pool.map(run, links))
+    return "\n\n".join(block for block in blocks if block)

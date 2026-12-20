@@ -693,6 +693,7 @@ async function sendMessage(overridePrompt = null, overrideAction = null, overrid
     formData.append('autoLearn', document.getElementById('autoLearnToggle').checked);
     formData.append('unlimitedToken', document.getElementById('unlimitedToggle').checked);
     formData.append('useKnowledgeBase', document.getElementById('kbToggle').checked);
+    formData.append('useNews', document.getElementById('newsToggle')?.checked || false);
     formData.append('archiveSearch', document.getElementById('archiveSearchToggle').checked);
     formData.append('bypassEnhancing', document.getElementById('bypassEnhanceToggle')?.checked || false);
     

@@ -253,6 +253,7 @@
                     <div class="toggle-row"><span><i class="fas fa-globe"></i> <span data-i18n="web_search"></span></span><label class="switch"><input type="checkbox" id="searchToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
                     <div class="toggle-row"><span><i class="fas fa-archive"></i> <span data-i18n="archive_search"></span></span><label class="switch"><input type="checkbox" id="archiveSearchToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
                     <div class="toggle-row"><span><i class="fas fa-book"></i> <span data-i18n="knowledge_base"></span></span><label class="switch"><input type="checkbox" id="kbToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
+                    <div class="toggle-row"><span><i class="fas fa-newspaper"></i> <span data-i18n="rss_news_toggle"></span></span><label class="switch"><input type="checkbox" id="newsToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
                     <div class="toggle-row"><span><i class="fas fa-user"></i> <span data-i18n="context"></span></span><label class="switch"><input type="checkbox" id="useContextToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
                     <div class="toggle-row"><span><i class="fas fa-robot"></i> <span data-i18n="learn"></span></span><label class="switch"><input type="checkbox" id="autoLearnToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
                     <div class="toggle-row" id="bypassEnhanceRow"><span><i class="fas fa-forward"></i> <span data-i18n="bypass_enhancing"></span></span><label class="switch"><input type="checkbox" id="bypassEnhanceToggle" onchange="saveChatOptions()"><span class="slider"></span></label></div>
@@ -459,6 +460,7 @@
                         <i class="fas fa-sync"></i> <span data-i18n="rss_scan_now">Scan now</span>
                     </button>
                     <span id="rssLastScan" style="opacity:0.6; margin-left:auto;"></span>
+                    <span id="rssIntervalHint" data-i18n="rss_interval_default_only" style="display:none; width:100%; opacity:0.6; font-size:11px;">The scan interval can only be changed from the default profile.</span>
                 </div>
                 
                 <h4 style="margin-bottom: 10px; font-size: 13px; color: var(--text-muted);">

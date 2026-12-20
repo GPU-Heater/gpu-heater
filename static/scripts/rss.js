@@ -297,7 +297,11 @@ async function loadRssSettings() {
         const res = await fetch('/api/rss/settings');
         const data = await res.json();
         if (data.success) {
-            document.getElementById('rssIntervalInput').value = data.settings.interval_minutes;
+            const intervalInput = document.getElementById('rssIntervalInput');
+            intervalInput.value = data.settings.interval_minutes;
+            intervalInput.disabled = !data.settings.interval_editable;
+            intervalInput.dataset.editable = data.settings.interval_editable ? 'true' : 'false';
+            document.getElementById('rssIntervalHint').style.display = data.settings.interval_editable ? 'none' : 'block';
             document.getElementById('rssCleanupToggle').checked = !!data.settings.cleanup_enabled;
             renderRssLastScan(data.last_scan);
         }
@@ -305,21 +309,27 @@ async function loadRssSettings() {
 }
 
 async function saveRssSettings() {
-    const interval = parseInt(document.getElementById('rssIntervalInput').value, 10);
-    if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
-        showToast(t('rss_interval_invalid'), "warning");
-        return;
-    }
+    const intervalInput = document.getElementById('rssIntervalInput');
+    const editable = intervalInput.dataset.editable !== 'false';
     const cleanup = document.getElementById('rssCleanupToggle').checked;
+    const payload = { cleanup_enabled: cleanup };
+    if (editable) {
+        const interval = parseInt(intervalInput.value, 10);
+        if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
+            showToast(t('rss_interval_invalid'), "warning");
+            return;
+        }
+        payload.interval_minutes = interval;
+    }
     try {
-        const res = await fetch('/api/rss/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({interval_minutes: interval, cleanup_enabled: cleanup}) });
+        const res = await fetch('/api/rss/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload) });
         const data = await res.json();
         if (data.success) {
             showToast(t('rss_settings_saved'), "success");
             renderRssLastScan(data.last_scan);
             if (cleanup) loadRssArchive();
         } else {
-            showToast(data.error || t('rss_interval_invalid'), "warning");
+            showToast(data.error === 'interval_default_only' ? t('rss_interval_default_only') : t('rss_interval_invalid'), "warning");
         }
     } catch (e) {
         showToast(t('toast_conn_error'), "warning");

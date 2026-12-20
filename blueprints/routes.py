@@ -23,12 +23,12 @@ from blueprints.utils import get_ollama_client, extract_and_save_context, search
 from blueprints.comfyui import handle_comfyui_request
 from blueprints.doc_parser import parse_document
 from blueprints.pdf_service import export_chat_pdf_buffer, create_document_pdf
-from blueprints.knowledge_base import add_document_to_db, search_knowledge_base, get_all_sources, delete_document_by_source, get_document_content
+from blueprints.knowledge_base import add_document_to_db, search_knowledge_base, search_news_entries, get_all_sources, delete_document_by_source, get_document_content
 from blueprints.archive_service import extract_and_analyze_archive, ARCHIVE_EXTS
 from blueprints.archive_search import search_archive
 from blueprints.profile_manager import get_profiles, get_profile_password_hash, verify_profile_password, set_profile_password, delete_profile, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
 from blueprints.ai_context import build_ai_context, build_ollama_options
-from blueprints.rss_service import start_rss_service, user_ingest, request_scan, get_rss_settings, save_rss_settings, get_last_scan, cleanup_old_items, is_valid_feed_url
+from blueprints.rss_service import start_rss_service, set_busy_checker, user_ingest, request_scan, get_rss_settings, save_rss_settings, get_last_scan, cleanup_old_items, is_valid_feed_url, build_news_context
 
 main_bp = Blueprint('main', __name__)
 SERVER_BOOT_ID = uuid.uuid4().hex
@@ -208,6 +208,7 @@ def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, acti
         )
 
 
+set_busy_checker(lambda: is_system_busy)
 start_rss_service()
 
 @main_bp.route("/api/models/list", methods=["GET"])
@@ -282,8 +283,10 @@ def rss_settings():
                 interval_minutes=int(interval) if interval is not None else None,
                 cleanup_enabled=bool(cleanup) if cleanup is not None else None,
             )
+        except PermissionError as exc:
+            return jsonify({"success": False, "error": "interval_default_only", "message": str(exc)}), 403
         except (TypeError, ValueError) as exc:
-            return jsonify({"success": False, "error": str(exc)}), 400
+            return jsonify({"success": False, "error": "interval_invalid", "message": str(exc)}), 400
         if settings["cleanup_enabled"]:
             with user_ingest():
                 cleanup_old_items()
@@ -827,6 +830,7 @@ def generate_stream():
         "webSearch": read_option("webSearch", "webSearch"),
         "archiveSearch": read_option("archiveSearch", "archiveSearch"),
         "useKnowledgeBase": read_option("useKnowledgeBase", "useKnowledgeBase"),
+        "useNews": read_option("useNews", "useNews"),
         "useContext": read_option("useContext", "useContext"),
         "autoLearn": read_option("autoLearn", "autoLearn"),
         "unlimitedToken": read_option("unlimitedToken", "unlimitedToken"),
@@ -838,6 +842,7 @@ def generate_stream():
     auto_learn = active_ai_options["autoLearn"]
     unlimited_token = active_ai_options["unlimitedToken"]
     use_knowledge_base = active_ai_options["useKnowledgeBase"]
+    use_news = active_ai_options["useNews"]
 
     uploaded_files = request.files.getlist("file")
     saved_file_paths = []
@@ -1087,7 +1092,16 @@ def generate_stream():
                 found_docs = search_knowledge_base(user_prompt)
                 if found_docs:
                     knowledge_context = f"\n\n[Trained Knowledge Base Data]:\n{found_docs}\n(CRITICAL INSTRUCTION: Use the above trained data to formulate your response. DO NOT mention that you retrieved this information from a document, database, or knowledge base unless the user explicitly commands you to specify your source. Incorporate the information naturally.)"
-            combined_web_context = scraped_url_context + search_context + archive_context + knowledge_context
+            news_context = ""
+            if use_news and user_prompt:
+                yield f"data: {json.dumps({'status': '📰 Searching RSS news...'})}\n\n"
+                try:
+                    found_news = build_news_context(search_news_entries(user_prompt), web_search=web_search_enabled)
+                    if found_news:
+                        news_context = f"\n\n[RSS News Data]:\n{found_news}\n(Use these news items as up-to-date reference material when relevant. Mention the source link when you rely on a specific news item.)"
+                except Exception as news_error:
+                    print(f"RSS news context error: {news_error}")
+            combined_web_context = scraped_url_context + search_context + archive_context + knowledge_context + news_context
             title_ai_context = combined_web_context
             if use_context:
                 title_personal_context = get_setting("personal_context")

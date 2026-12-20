@@ -99,7 +99,7 @@ Pull the suggested main model (embeddings no longer use Ollama):
 
 ```bash
 # Default profile
-ollama pull qwen3.8:27b
+ollama pull qwen4:35b-a3b-q4_K_M
 
 ```
 

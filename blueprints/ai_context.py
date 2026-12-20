@@ -43,13 +43,22 @@ def build_ai_context(prompt, options=None):
 
     if active_options.get("useKnowledgeBase"):
         try:
-            from blueprints.knowledge_base import search_knowledge_base_entries
-            from blueprints.rss_service import expand_knowledge_entries
-            documents = expand_knowledge_entries(search_knowledge_base_entries(prompt))
+            from blueprints.knowledge_base import search_knowledge_base
+            documents = search_knowledge_base(prompt)
             if documents:
                 sections.append("[Profile Knowledge Base Results]\n" + documents)
         except Exception as exc:
             print(f"Optional knowledge-base context unavailable: {exc}")
+
+    if active_options.get("useNews"):
+        try:
+            from blueprints.knowledge_base import search_news_entries
+            from blueprints.rss_service import build_news_context
+            news = build_news_context(search_news_entries(prompt), web_search=active_options.get("webSearch"))
+            if news:
+                sections.append("[RSS News Results]\n" + news)
+        except Exception as exc:
+            print(f"Optional news context unavailable: {exc}")
 
     if not sections:
         return ""
