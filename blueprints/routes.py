@@ -992,12 +992,14 @@ def generate_stream():
                 }
 
                 archive_reference = None
+                context_options = active_ai_options
                 edits_user_image = bool(base64_images) and (
                     action in ARCHIVE_VISION_ACTIONS
                     or (action in ARCHIVE_EDIT_ACTIONS and not active_ai_options["bypassEnhancing"])
                 )
                 reference_action = ARCHIVE_REFERENCE_ACTIONS.get(action) if not saved_file_paths else None
                 if active_ai_options["archiveSearch"] and user_prompt.strip() and (reference_action or edits_user_image):
+                    context_options = {**active_ai_options, "archiveSearch": False}
                     yield f"data: {json.dumps({'status': '🗃️ Searching the archive for a reference image...'})}\n\n"
                     try:
                         archive_reference = find_reference_image(user_prompt, editing=edits_user_image)
@@ -1020,10 +1022,10 @@ def generate_stream():
 
                 if archive_reference:
                     comfy_kwargs["ai_context"] = build_ai_context(
-                        comfy_context_prompt, {**active_ai_options, "archiveSearch": False}
+                        comfy_context_prompt, context_options
                     ) + build_reference_context(archive_reference, user_has_image=edits_user_image)
                 else:
-                    comfy_kwargs["ai_context"] = build_ai_context(comfy_context_prompt, active_ai_options)
+                    comfy_kwargs["ai_context"] = build_ai_context(comfy_context_prompt, context_options)
 
                 if action == "to outpaint":
                     comfy_kwargs["op_left"] = request.form.get("op_left", 0)
