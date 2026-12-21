@@ -263,6 +263,26 @@ def build_media_elements(action, outputs, start_time):
 
     return model_elements + media_elements
 
+def _upload_image(file_path):
+    with open(file_path, 'rb') as f:
+        file_data = f.read()
+
+    filename = secure_filename(os.path.basename(file_path))
+    boundary = "----WebKitFormBoundary7MA4YWxkTrZu0gW"
+
+    body = (
+        f"--{boundary}\r\n"
+        f"Content-Disposition: form-data; name=\"image\"; filename=\"{filename}\"\r\n"
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode('utf-8') + file_data + f"\r\n--{boundary}--\r\n".encode('utf-8')
+
+    req = urllib.request.Request(f"{COMFYUI_URL}/upload/image", data=body)
+    req.add_header('Content-Type', f'multipart/form-data; boundary={boundary}')
+
+    with urllib.request.urlopen(req, timeout=60) as response:
+        return json.loads(response.read()).get("name")
+
+
 def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_streams=None, **kwargs):
     uploaded_filename = None
     has_image = bool(file_path and os.path.exists(file_path))
@@ -270,25 +290,8 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
     if has_image:
         try:
             yield "status", "📤 Uploading file to ComfyUI..."
-            with open(file_path, 'rb') as f:
-                file_data = f.read()
-            
-            filename = secure_filename(os.path.basename(file_path))
-            boundary = "----WebKitFormBoundary7MA4YWxkTrZu0gW"
-            
-            body = (
-                f"--{boundary}\r\n"
-                f"Content-Disposition: form-data; name=\"image\"; filename=\"{filename}\"\r\n"
-                f"Content-Type: application/octet-stream\r\n\r\n"
-            ).encode('utf-8') + file_data + f"\r\n--{boundary}--\r\n".encode('utf-8')
-            
-            req = urllib.request.Request(f"{COMFYUI_URL}/upload/image", data=body)
-            req.add_header('Content-Type', f'multipart/form-data; boundary={boundary}')
-            
-            with urllib.request.urlopen(req, timeout=15) as response:
-                res_json = json.loads(response.read())
-                uploaded_filename = res_json.get("name")
-                yield "status", f"✅ File uploaded: {uploaded_filename}"
+            uploaded_filename = _upload_image(file_path)
+            yield "status", f"✅ File uploaded: {uploaded_filename}"
         except Exception as e:
             yield "chunk", f"<br><span style='color:var(--danger)'>File upload error: {str(e)}</span>"
             return
@@ -313,6 +316,8 @@ def handle_comfyui_request(action, prompt, file_path=None, chat_id=None, active_
                     prompt,
                     ai_options=kwargs.get("ai_options"),
                     ai_context=kwargs.get("ai_context"),
+                    image_path=file_path if has_image and action in ["to i2i", "to i2v", "to outpaint"] else None,
+                    reference_path=kwargs.get("reference_path"),
                 )
             except Exception:
                 enhanced_prompt = prompt

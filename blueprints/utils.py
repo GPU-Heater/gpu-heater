@@ -239,6 +239,7 @@ def cleanup_files(file_list):
             
 def clean_markdown_for_tts(text):
     text = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL)
+    text = re.sub(r'<!--archive-media-->.*?<!--/archive-media-->', '', text, flags=re.DOTALL)
     text = re.sub(r'```.*?```', '', text, flags=re.DOTALL)
     text = re.sub(r'!\[.*?\]\(.*?\)', '', text)
     text = re.sub(r'http[s]?://\S+', '', text)

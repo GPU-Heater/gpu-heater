@@ -1,5 +1,6 @@
 import os
 import io
+import html
 import json
 import uuid
 import re
@@ -22,10 +23,11 @@ from blueprints.ai_models import generate_tts_audio, tts_engine
 from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content
 from blueprints.comfyui import handle_comfyui_request
 from blueprints.doc_parser import parse_document
+from blueprints.prompt_manager import encode_for_vision
 from blueprints.pdf_service import export_chat_pdf_buffer, create_document_pdf
 from blueprints.knowledge_base import add_document_to_db, search_knowledge_base, search_news_entries, get_all_sources, delete_document_by_source, get_document_content
 from blueprints.archive_service import extract_and_analyze_archive, ARCHIVE_EXTS
-from blueprints.archive_search import search_archive
+from blueprints.archive_search import ARCHIVE_ANSWER_RULES, build_archive_images_block, build_archive_images_context, build_reference_context, build_reference_note, find_reference_image, search_archive_with_images, strip_archive_media
 from blueprints.profile_manager import get_profiles, get_profile_password_hash, verify_profile_password, set_profile_password, delete_profile, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
 from blueprints.ai_context import build_ai_context, build_ollama_options
 from blueprints.rss_service import start_rss_service, set_busy_checker, user_ingest, request_scan, get_rss_settings, save_rss_settings, get_last_scan, cleanup_old_items, is_valid_feed_url, build_news_context
@@ -84,6 +86,17 @@ active_chat_id = None
 active_generation_profile_id = None
 last_completed_notification = None
 
+ARCHIVE_REFERENCE_ACTIONS = {
+    "to image": "to i2i",
+    "to i2i": "to i2i",
+    "to ref image": "to i2i",
+    "to video": "to i2v",
+    "to i2v": "to i2v",
+    "to ref video": "to i2v",
+}
+ARCHIVE_EDIT_ACTIONS = {"to i2i", "to i2v", "to outpaint"}
+ARCHIVE_VISION_ACTIONS = {"to ref image", "to ref video"}
+
 
 try:
     tokenizer = tiktoken.get_encoding("cl100k_base")
@@ -117,7 +130,7 @@ def calculate_comprehensive_tokens(messages, extra_items=None):
     total_tokens += 2
     return total_tokens, breakdown
 
-def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None):
+def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None, archive_media=""):
     global is_system_busy, active_chat_id, active_generation_profile_id, last_completed_notification
     full_output = ""
     q = task_queues.get(chat_id)
@@ -156,6 +169,10 @@ def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_pre
                 c = chunk.get('message', {}).get('content', '')
                 full_output += c
                 if q: q.put(("chunk", c))
+
+        if archive_media and full_output.strip() and active_streams.get(chat_id, True):
+            full_output += archive_media
+            if q: q.put(("chunk", archive_media))
 
         if full_output.strip():
             conn = connect_db()
@@ -199,12 +216,12 @@ def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_pre
         active_streams.pop(chat_id, None)
         task_queues.pop(chat_id, None)
 
-def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None, profile_id="default"):
+def run_generation_task(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None, profile_id="default", archive_media=""):
     with use_profile(profile_id):
         return _run_generation_task_in_active_profile(
             chat_id, messages_for_ollama, num_predict, num_ctx, action,
             user_prompt, is_new_chat, files_to_cleanup, active_model,
-            ollama_options, keep_alive_param, ai_options, title_ai_context,
+            ollama_options, keep_alive_param, ai_options, title_ai_context, archive_media,
         )
 
 
@@ -972,16 +989,49 @@ def generate_stream():
                 comfy_kwargs = {
                     "bypass_enhancing": active_ai_options["bypassEnhancing"],
                     "ai_options": active_ai_options,
-                    "ai_context": build_ai_context(comfy_context_prompt, active_ai_options),
                 }
-                
+
+                archive_reference = None
+                edits_user_image = bool(base64_images) and (
+                    action in ARCHIVE_VISION_ACTIONS
+                    or (action in ARCHIVE_EDIT_ACTIONS and not active_ai_options["bypassEnhancing"])
+                )
+                reference_action = ARCHIVE_REFERENCE_ACTIONS.get(action) if not saved_file_paths else None
+                if active_ai_options["archiveSearch"] and user_prompt.strip() and (reference_action or edits_user_image):
+                    yield f"data: {json.dumps({'status': '🗃️ Searching the archive for a reference image...'})}\n\n"
+                    try:
+                        archive_reference = find_reference_image(user_prompt, editing=edits_user_image)
+                    except Exception as reference_error:
+                        yield f"data: {json.dumps({'status': f'Archive reference unavailable: {html.escape(str(reference_error))}'})}\n\n"
+                    else:
+                        if archive_reference:
+                            if edits_user_image:
+                                comfy_kwargs["reference_path"] = archive_reference["local_path"]
+                            else:
+                                comfy_action = reference_action
+                                comfy_file_path = archive_reference["local_path"]
+                            reference_name = html.escape(str(archive_reference.get("name") or ""))
+                            yield f"data: {json.dumps({'status': f'🖼️ Archive reference: {reference_name}'})}\n\n"
+                        else:
+                            yield f"data: {json.dumps({'status': 'No suitable archive image was found, continuing without a reference.'})}\n\n"
+
+                if not archive_reference and not saved_file_paths:
+                    comfy_action = {"to i2i": "to image", "to i2v": "to video"}.get(action, action)
+
+                if archive_reference:
+                    comfy_kwargs["ai_context"] = build_ai_context(
+                        comfy_context_prompt, {**active_ai_options, "archiveSearch": False}
+                    ) + build_reference_context(archive_reference, user_has_image=edits_user_image)
+                else:
+                    comfy_kwargs["ai_context"] = build_ai_context(comfy_context_prompt, active_ai_options)
+
                 if action == "to outpaint":
                     comfy_kwargs["op_left"] = request.form.get("op_left", 0)
                     comfy_kwargs["op_right"] = request.form.get("op_right", 0)
                     comfy_kwargs["op_top"] = request.form.get("op_top", 0)
                     comfy_kwargs["op_bottom"] = request.form.get("op_bottom", 0)
 
-                if action in ["to ref video", "to ref image"]:
+                if action in ["to ref video", "to ref image"] and (edits_user_image or not archive_reference):
                     yield f"data: {json.dumps({'status': '👁️ Vision AI is analyzing the reference image...'})}\n\n"
                     
                     vision_sys_prompt = (
@@ -999,8 +1049,15 @@ def generate_stream():
                         {"role": "user", "content": user_prompt if user_prompt else "Describe this image in detail for recreation."}
                     ]
                     
-                    if base64_images:
-                        v_messages[1]["images"] = base64_images
+                    vision_images = list(base64_images)
+                    if archive_reference:
+                        vision_images.append(encode_for_vision(archive_reference["local_path"]))
+                        v_messages[0]["content"] += (
+                            "\n\nThe last attached image is an additional reference from the local archive. "
+                            "Combine it with the user's image as the request demands."
+                        )
+                    if vision_images:
+                        v_messages[1]["images"] = vision_images
                         
                     try:
                         v_predict = -1 if unlimited_token else 8192
@@ -1029,6 +1086,11 @@ def generate_stream():
                     elif msg_type == "chunk":
                         final_res = msg_content
                         yield f"data: {json.dumps({'chunk': final_res})}\n\n"
+
+                if archive_reference and "Action Completed" in final_res:
+                    reference_note = build_reference_note(archive_reference, user_prompt)
+                    final_res += reference_note
+                    yield f"data: {json.dumps({'chunk': reference_note})}\n\n"
                 
                 conn2 = connect_db()
                 conn2.execute("INSERT INTO messages (chat_id, role, content, timestamp) VALUES (?, ?, ?, ?)", (chat_id, "assistant", final_res, datetime.now()))
@@ -1074,13 +1136,15 @@ def generate_stream():
 
             combined_web_context = scraped_url_context + search_context
 
-            archive_context = ""
+            archive_context, archive_media = "", ""
             if active_ai_options["archiveSearch"] and user_prompt:
                 yield f"data: {json.dumps({'status': '🗃️ Searching the external archive...'})}\n\n"
                 try:
-                    archive_answer, archive_language = search_archive(user_prompt)
+                    archive_answer, archive_language, archive_images = search_archive_with_images(user_prompt)
                     if archive_answer:
-                        archive_context = f"\n\n[Archive Search Results (language: {archive_language})]:\n{archive_answer}\nUse these results as additional reference material."
+                        archive_context = f"\n\n[Archive Search Results (language: {archive_language})]:\n{archive_answer}\nUse these results as additional reference material.\n{ARCHIVE_ANSWER_RULES}"
+                        archive_media, shown_images = build_archive_images_block(archive_images, archive_language)
+                        archive_context += build_archive_images_context(shown_images)
                     else:
                         yield f"data: {json.dumps({'status': 'Archive search returned no results.'})}\n\n"
                 except Exception as archive_error:
@@ -1129,6 +1193,8 @@ def generate_stream():
 
             for idx, row in enumerate(history):
                 role, content = row[0], row[1]
+                if role == "assistant":
+                    content = strip_archive_media(content)
                 
                 if idx == len(history) - 1: 
                     content += combined_web_context
@@ -1171,7 +1237,7 @@ def generate_stream():
             request_context = contextvars.copy_context()
             t = threading.Thread(
                 target=request_context.run,
-                args=(run_generation_task, chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options, keep_alive_param, active_ai_options, title_ai_context, request_profile_id),
+                args=(run_generation_task, chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options, keep_alive_param, active_ai_options, title_ai_context, request_profile_id, archive_media),
                 daemon=True
             )
             t.start()

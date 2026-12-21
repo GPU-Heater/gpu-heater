@@ -1,9 +1,23 @@
+import base64
+import io
+
+from PIL import Image
+
 from blueprints.database import get_setting
 from blueprints.utils import get_ollama_client
 from blueprints.ai_context import build_ai_context, build_ollama_options
 
 
-def enhance_generation_prompt(action, raw_prompt, ai_options=None, ai_context=None):
+def encode_for_vision(image_path, max_side=1024):
+    with Image.open(image_path) as image:
+        image = image.convert("RGB")
+    image.thumbnail((max_side, max_side))
+    output = io.BytesIO()
+    image.save(output, "JPEG", quality=88)
+    return base64.b64encode(output.getvalue()).decode("ascii")
+
+
+def enhance_generation_prompt(action, raw_prompt, ai_options=None, ai_context=None, image_path=None, reference_path=None):
     if not raw_prompt or not raw_prompt.strip():
         return raw_prompt, {}
 
@@ -53,15 +67,41 @@ def enhance_generation_prompt(action, raw_prompt, ai_options=None, ai_context=No
 
     try:
         context = build_ai_context(raw_prompt, ai_options) if ai_context is None else ai_context
-        client = get_ollama_client()
-        res = client.chat(
-            model=get_setting("default_model"),
-            messages=[
-                {"role": "system", "content": sys_prompt + ("\n\n" + context if context else "")},
-                {"role": "user", "content": raw_prompt}
-            ],
-            options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192),
-        )
+        user_message = {"role": "user", "content": raw_prompt}
+        if image_path:
+            sys_prompt += (
+                " The base image already exists and is passed to the generation model together with your prompt. "
+                "Never ask for an image and never say that one is missing."
+            )
+            if reference_path:
+                sys_prompt += (
+                    " You see two images: the first is the user's photo, which is the base image, and the second is "
+                    "a visual reference from the archive. The generation model receives only the first image. "
+                    "Therefore describe the relevant features of the second image in words (shape, materials, colors, "
+                    "proportions, distinctive details) as far as the request needs them, and never refer to a second "
+                    "image or a reference in your prompt. Keep everything else of the first image unchanged."
+                )
+            try:
+                user_message["images"] = [encode_for_vision(path) for path in (image_path, reference_path) if path]
+            except Exception as e:
+                print(f"Base image could not be prepared for the prompt model: {e}")
+
+        def ask(message):
+            return get_ollama_client().chat(
+                model=get_setting("default_model"),
+                messages=[
+                    {"role": "system", "content": sys_prompt + ("\n\n" + context if context else "")},
+                    message
+                ],
+                options=build_ollama_options(ai_options, num_predict=1024, num_ctx=8192),
+            )
+
+        try:
+            res = ask(user_message)
+        except Exception:
+            if "images" not in user_message:
+                raise
+            res = ask({"role": "user", "content": raw_prompt})
 
         content = res['message']['content'].strip()
         return (content or raw_prompt), {}
