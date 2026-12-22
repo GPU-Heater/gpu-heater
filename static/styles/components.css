@@ -169,6 +169,15 @@ input:checked + .slider:before { transform: translateX(14px); }
     max-height: 200px; min-height: 44px; line-height: 1.5; overflow-y: hidden; overscroll-behavior: contain;
 }
 
+.context-gauge {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: 0 12px 6px; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.context-gauge-track { width: 80px; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.context-gauge-fill { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.3s ease; }
+.context-gauge.warning .context-gauge-fill { background: var(--warning); }
+.context-gauge.danger .context-gauge-fill { background: var(--danger); }
+
 .input-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .select-action { 
     background: var(--bg-hover); color: var(--text-main); border: none; 

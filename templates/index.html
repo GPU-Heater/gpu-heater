@@ -70,7 +70,25 @@
             <div style="display:flex; gap:10px; margin-bottom:15px; font-size:13px;">
                 <div style="flex:1;">
                     <span data-i18n="main_model_lbl">Main Model</span>
-                    <select id="defaultModelSelect" class="select-compact" style="width:100%; margin-top:5px;"></select>
+                    <select id="defaultModelSelect" class="select-compact" style="width:100%; margin-top:5px;" onchange="loadContextLimit()"></select>
+                </div>
+                <div style="flex:1;">
+                    <span data-i18n="context"></span>
+                    <div style="display:flex; align-items:center; gap:6px; margin-top:5px;">
+                        <input type="number" id="contextLengthInput" placeholder="Auto" min="512" step="1024" style="flex:1; min-width:0; margin-bottom:0; padding:6px;">
+                        <button type="button" class="btn-secondary btn-compact" id="contextLimitBtn" onclick="applyContextLimit()" style="display:none; white-space:nowrap;"></button>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:15px; background:var(--bg-hover); padding:10px; border-radius:6px; border:1px solid var(--border);">
+                <span style="font-size:12px; color:var(--text-muted);"><i class="fas fa-history"></i> <span data-i18n="history_limit"></span></span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <label class="switch" data-i18n-title="history_limit">
+                        <input type="checkbox" id="historyLimitToggle" onchange="document.getElementById('historyLimitInput').disabled = !this.checked">
+                        <span class="slider"></span>
+                    </label>
+                    <input type="number" id="historyLimitInput" placeholder="10" min="1" style="width:80px; margin-bottom:0; padding:6px;">
                 </div>
             </div>
 
@@ -346,6 +364,10 @@
     </div>
 
     <div class="input-container-wrapper">
+        <div class="context-gauge" id="contextGauge" data-i18n-title="context" style="display:none;">
+            <span class="context-gauge-track"><span class="context-gauge-fill" id="contextGaugeFill"></span></span>
+            <span id="contextGaugeText"></span>
+        </div>
         <div class="input-area-pill">
             <button id="attachBtn" class="btn-attach" onclick="document.getElementById('fileUpload').click()" data-i18n-title="attach_file_title" title="Attach File">
                 <i class="fas fa-paperclip"></i>

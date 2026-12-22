@@ -1,5 +1,6 @@
 import os
 import json
+import posixpath
 import random
 import shutil
 import time
@@ -58,15 +59,31 @@ def _local_comfy_path(filename, subfolder="", folder_type="output"):
     return candidate if os.path.isfile(candidate) else None
 
 
-def _copy_local_file_to_media(source_path):
+def _move_local_file_to_media(source_path):
     filename = os.path.basename(source_path)
     local_filename = f"comfy_{uuid.uuid4().hex[:8]}_{secure_filename(filename)}"
     destination = os.path.join(get_generated_media_folder(), local_filename)
-    shutil.copy2(source_path, destination)
+    source_size = os.path.getsize(source_path)
+    try:
+        shutil.move(source_path, destination)
+    except OSError as exc:
+        if not os.path.isfile(destination) or os.path.getsize(destination) != source_size:
+            if os.path.exists(destination):
+                os.remove(destination)
+            raise
+        print(f"ComfyUI output could not be removed after saving: {exc}")
     return f"/generated_media/{local_filename}"
 
 
-def download_comfy_file_to_local(filename, subfolder="", folder_type="output"):
+def save_comfy_file_to_media(filename, subfolder="", folder_type="output"):
+    ext = os.path.splitext(filename)[1].lower()
+    local_source = _local_comfy_path(filename, subfolder, folder_type)
+    if local_source:
+        try:
+            return _move_local_file_to_media(local_source), ext
+        except OSError as exc:
+            print(f"ComfyUI output could not be moved: {exc}")
+
     params = urllib.parse.urlencode({
         "filename": filename,
         "subfolder": subfolder,
@@ -74,7 +91,6 @@ def download_comfy_file_to_local(filename, subfolder="", folder_type="output"):
     })
     file_url = f"{COMFYUI_URL}/view?{params}"
     
-    ext = os.path.splitext(filename)[1].lower()
     local_filename = f"comfy_{uuid.uuid4().hex[:8]}_{secure_filename(filename)}"
     local_filepath = os.path.join(get_generated_media_folder(), local_filename)
     
@@ -91,12 +107,6 @@ def download_comfy_file_to_local(filename, subfolder="", folder_type="output"):
         except Exception:
             pass
 
-    local_source = _local_comfy_path(filename, subfolder, folder_type)
-    if local_source:
-        try:
-            return _copy_local_file_to_media(local_source), ext
-        except Exception:
-            pass
     return file_url, ext
 
 
@@ -117,7 +127,8 @@ def _collect_output_entries(outputs):
                     continue
                 subfolder = item.get("subfolder") or ""
                 folder_type = item.get("type") or "output"
-                identity = (filename, subfolder, folder_type)
+                relative_path = posixpath.join(subfolder.replace("\\", "/"), filename.replace("\\", "/"))
+                identity = (posixpath.normpath(relative_path), folder_type)
                 if identity in seen:
                     continue
                 seen.add(identity)
@@ -240,7 +251,7 @@ def build_media_elements(action, outputs, start_time):
         if is_3d_action and entry["kind"] == "image" and any(marker in lowered_name for marker in TEXTURE_MARKERS):
             continue
 
-        serve_url, ext = download_comfy_file_to_local(entry["filename"], entry["subfolder"], entry["type"])
+        serve_url, ext = save_comfy_file_to_media(entry["filename"], entry["subfolder"], entry["type"])
 
         if entry["kind"] == "3d":
             model_elements.append(_render_3d_element(serve_url, ext))
@@ -256,7 +267,7 @@ def build_media_elements(action, outputs, start_time):
     if is_3d_action and not model_elements:
         for path in _scan_recent_3d_outputs(start_time):
             try:
-                serve_url = _copy_local_file_to_media(path)
+                serve_url = _move_local_file_to_media(path)
             except Exception:
                 continue
             model_elements.append(_render_3d_element(serve_url, os.path.splitext(path)[1].lower()))

@@ -61,6 +61,36 @@ function saveChatOptions() {
 }
 
 
+async function loadContextLimit() {
+    const button = document.getElementById('contextLimitBtn');
+    const input = document.getElementById('contextLengthInput');
+    const model = document.getElementById('defaultModelSelect').value;
+    button.style.display = 'none';
+    input.removeAttribute('max');
+    if (!model) return;
+    try {
+        const res = await fetch(`/api/models/context?model=${encodeURIComponent(model)}`);
+        const data = await res.json();
+        if (!data.success || document.getElementById('defaultModelSelect').value !== model) return;
+        input.max = data.limit;
+        button.dataset.limit = data.limit;
+        button.textContent = `Max ${data.limit.toLocaleString(currentLang)}`;
+        button.style.display = '';
+    } catch (error) {
+        console.error('Could not load context limit:', error);
+    }
+}
+
+function applyContextLimit() {
+    document.getElementById('contextLengthInput').value = document.getElementById('contextLimitBtn').dataset.limit;
+}
+
+function readContextLength() {
+    const input = document.getElementById('contextLengthInput');
+    const value = parseInt(input.value, 10) || 0;
+    return input.max ? Math.min(value, Number(input.max)) : value;
+}
+
 async function fetchSettings() {
     const res = await fetch('/api/settings');
     const data = await res.json();
@@ -72,6 +102,10 @@ async function fetchSettings() {
     document.getElementById('timeoutSecInput').disabled = data.timeout_enabled !== 'true';
     
     document.getElementById('unloadTimeoutInput').value = data.model_unload_timeout || 300;
+    document.getElementById('contextLengthInput').value = Number(data.context_length) || '';
+    document.getElementById('historyLimitToggle').checked = data.history_limit_enabled !== 'false';
+    document.getElementById('historyLimitInput').value = data.history_limit || 10;
+    document.getElementById('historyLimitInput').disabled = data.history_limit_enabled === 'false';
     
     const modelRes = await fetch('/api/models/list');
     const modelData = await modelRes.json();
@@ -90,6 +124,7 @@ async function fetchSettings() {
         });
         
         if (data.default_model) document.getElementById('defaultModelSelect').value = data.default_model;
+        loadContextLimit();
 
         const listEl = document.getElementById('installedModelsList');
         if (listEl) {
@@ -163,7 +198,10 @@ async function saveSettings() {
         timeout_sec: t_sec,
         archive_reader_url: document.getElementById('archiveReaderUrlInput').value.trim(),
         default_model: document.getElementById('defaultModelSelect').value,
-        model_unload_timeout: document.getElementById('unloadTimeoutInput').value || "300"
+        model_unload_timeout: document.getElementById('unloadTimeoutInput').value || "300",
+        context_length: readContextLength(),
+        history_limit_enabled: document.getElementById('historyLimitToggle').checked ? 'true' : 'false',
+        history_limit: document.getElementById('historyLimitInput').value || "10"
     };
 
     await fetch('/api/settings', {
@@ -172,6 +210,7 @@ async function saveSettings() {
         body: JSON.stringify(reqBody)
     });
     closeSettings();
+    refreshContextGauge();
 }
 
 function pullOllamaModel() {

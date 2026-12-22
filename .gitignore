@@ -186,9 +186,5 @@ cython_debug/
 user/
 blueprints/__pycache__/
 models_cache/
-git
-ollama
 ComfyUI/
 comfy-env/
-whisper_model.txt
-embedding_model.txt

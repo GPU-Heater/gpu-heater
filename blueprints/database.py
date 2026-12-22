@@ -2,6 +2,8 @@ import json
 import sqlite3
 from blueprints.config import get_db_path, ZIM_READER_URL
 
+DEFAULT_HISTORY_LIMIT = 10
+
 DEFAULT_CHAT_OPTIONS = {
     "webSearch": False,
     "archiveSearch": False,
@@ -32,6 +34,14 @@ def init_db():
     rss_columns = {row[1] for row in c.execute("PRAGMA table_info(rss_archive)").fetchall()}
     if "published_at" not in rss_columns:
         c.execute("ALTER TABLE rss_archive ADD COLUMN published_at TIMESTAMP")
+    message_columns = {row[1] for row in c.execute("PRAGMA table_info(messages)").fetchall()}
+    for column in ("context_tokens", "context_size"):
+        if column not in message_columns:
+            try:
+                c.execute(f"ALTER TABLE messages ADD COLUMN {column} INTEGER")
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    raise
     c.execute("CREATE INDEX IF NOT EXISTS idx_rss_archive_link ON rss_archive(link)")
 
     default_settings = {
@@ -43,6 +53,9 @@ def init_db():
         "timeout_sec": "300",
         "default_model": "qwen3.8:27b",
         "model_unload_timeout": "5",
+        "context_length": "0",
+        "history_limit_enabled": "true",
+        "history_limit": str(DEFAULT_HISTORY_LIMIT),
         "archive_reader_url": ZIM_READER_URL,
         "chat_options": json.dumps(DEFAULT_CHAT_OPTIONS),
         "rss_interval_minutes": "30",
@@ -74,6 +87,20 @@ def set_setting(key, value):
     c.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
     conn.commit()
     conn.close()
+
+
+def normalize_history_limit(value):
+    try:
+        limit = int(str(value).strip())
+    except (TypeError, ValueError):
+        return DEFAULT_HISTORY_LIMIT
+    return limit if 0 < limit <= 1000000 else DEFAULT_HISTORY_LIMIT
+
+
+def get_history_limit():
+    if get_setting("history_limit_enabled") == "false":
+        return -1
+    return normalize_history_limit(get_setting("history_limit"))
 
 
 def get_chat_options():

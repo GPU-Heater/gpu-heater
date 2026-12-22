@@ -1,5 +1,46 @@
 from blueprints.database import get_chat_options, get_setting
 
+MIN_CONTEXT_LENGTH = 512
+_context_limits = {}
+
+
+def normalize_context_length(value):
+    try:
+        length = int(str(value).strip())
+    except (TypeError, ValueError):
+        return 0
+    return max(length, MIN_CONTEXT_LENGTH) if length > 0 else 0
+
+
+def get_model_context_limit(model):
+    if not model:
+        return 0
+    if model in _context_limits:
+        return _context_limits[model]
+    try:
+        from blueprints.utils import get_ollama_client
+        info = get_ollama_client().show(model).modelinfo or {}
+        limit = info.get(f"{info.get('general.architecture')}.context_length")
+        if not limit:
+            limit = next((value for key, value in info.items() if key.endswith(".context_length")), 0)
+        limit = int(limit or 0)
+    except Exception as exc:
+        print(f"Model context limit unavailable: {exc}")
+        return 0
+    if limit > 0:
+        _context_limits[model] = limit
+    return limit
+
+
+def clear_context_limit(model):
+    _context_limits.pop(model, None)
+
+
+def resolve_num_ctx(num_ctx):
+    requested = normalize_context_length(get_setting("context_length")) or num_ctx
+    limit = get_model_context_limit(get_setting("default_model"))
+    return min(requested, limit) if limit else requested
+
 
 def resolve_ai_options(options=None):
     resolved = get_chat_options()
@@ -73,6 +114,6 @@ def build_ai_context(prompt, options=None):
 def build_ollama_options(options=None, num_predict=1024, num_ctx=8192, **overrides):
     active_options = resolve_ai_options(options)
     predict_tokens = -1 if active_options.get("unlimitedToken") else num_predict
-    result = {"num_predict": predict_tokens, "num_ctx": num_ctx}
+    result = {"num_predict": predict_tokens, "num_ctx": resolve_num_ctx(num_ctx)}
     result.update(overrides)
     return result

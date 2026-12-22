@@ -91,12 +91,40 @@ def extract_and_save_context(user_message, ai_options=None):
     except:
         pass
 
+def clean_chat_title(text, max_length=50):
+    text = re.sub(r"<think>.*?(</think>|$)", "", text or "", flags=re.DOTALL | re.IGNORECASE)
+    text = text.split("</think>")[-1]
+    text = re.sub(r"^\s*(```|~~~).*$", "", text, flags=re.MULTILINE)
+    lines = [line.strip() for line in text.splitlines() if re.search(r"\w", line)]
+    if len(lines) > 1:
+        lines = [line for line in lines if not line.rstrip("*_ ").endswith(":")] or lines
+    if not lines:
+        return None
+
+    title = re.sub(r"<[^>]+>", "", lines[0])
+    title = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", title)
+    title = re.sub(r"^(?:(?:#{1,6}|[-+*>•])\s+)+", "", title)
+    title = re.sub(r"[*`]+|~~", "", title)
+    title = re.sub(r"(?<!\w)_+|_+(?!\w)", "", title).strip()
+    title = re.sub(r"^(chat title|conversation title|title|başlık)\s*:\s*", "", title, flags=re.IGNORECASE)
+    title = re.sub(r"\s+", " ", title).strip(" \"'“”‘’«»")
+    title = re.sub(r"[.!?]+$", "", title).strip(" \"'“”‘’«»")
+    if len(title) > max_length:
+        shortened = title[:max_length + 1].rsplit(" ", 1)[0]
+        title = shortened if len(shortened) <= max_length else title[:max_length]
+    return title.strip() or None
+
+
 def generate_chat_title(summary_context, ai_options=None, ai_context=None):
     prompt = (
         "Create a concise, meaningful title for this conversation in prompt and answer's language. Consider BOTH the user's request "
         "and the assistant's response so the title reflects the actual topic and outcome, not merely a copy "
-        "of the user's first prompt. Use 3-6 words. Return ONLY the title, without quotes or explanation.\n\n"
+        "of the user's first prompt.\n\n"
         f"Conversation:\n{summary_context}"
+    )
+    title_rules = (
+        "\n\nWrite the title now. Use 3-6 words on a single line of plain text. Do not use Markdown, "
+        "asterisks, hashes, backticks, lists, links, emojis or quotes. Return ONLY the title, without explanation."
     )
     try:
         context = build_ai_context(summary_context, ai_options) if ai_context is None else ai_context
@@ -105,14 +133,10 @@ def generate_chat_title(summary_context, ai_options=None, ai_context=None):
         client = get_ollama_client()
         res = client.chat(
             model=get_setting("default_model"),
-            messages=[{"role": "user", "content": prompt}],
+            messages=[{"role": "user", "content": prompt + title_rules}],
             options=build_ollama_options(ai_options, num_predict=-1, num_ctx=4096, temperature=0.25),
         )
-        title = res['message']['content'].strip()
-        title = title.replace('"', '').replace("'", "").replace("\n", " ").strip()
-        title = re.sub(r"^(title|conversation title)\s*:\s*", "", title, flags=re.IGNORECASE)
-        title = re.sub(r"[.!?]+$", "", title).strip()
-        return title[:50] if title else None
+        return clean_chat_title(res['message']['content'])
     except Exception as e:
         print(f"Title Generation Error: {e}")
         return None

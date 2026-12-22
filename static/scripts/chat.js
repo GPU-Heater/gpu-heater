@@ -1,5 +1,36 @@
 let chatSearchTimer = null;
 
+function updateContextGauge(context) {
+    const gauge = document.getElementById('contextGauge');
+    if (!context || !context.used || !context.total) {
+        gauge.style.display = 'none';
+        return;
+    }
+    const percent = Math.round((context.used / context.total) * 100);
+    const used = context.used.toLocaleString(currentLang);
+    const total = context.total.toLocaleString(currentLang);
+    document.getElementById('contextGaugeFill').style.width = `${Math.min(percent, 100)}%`;
+    document.getElementById('contextGaugeText').textContent = `${context.estimated ? '~' : ''}${percent}% · ${used} / ${total} token`;
+    gauge.classList.toggle('warning', percent >= 75 && percent < 90);
+    gauge.classList.toggle('danger', percent >= 90);
+    gauge.style.display = 'flex';
+}
+
+async function refreshContextGauge() {
+    const chatId = currentChatId;
+    if (!chatId) {
+        updateContextGauge(null);
+        return;
+    }
+    try {
+        const res = await fetch(`/api/chat/${chatId}/context`);
+        const context = res.ok ? await res.json() : null;
+        if (currentChatId === chatId) updateContextGauge(context);
+    } catch (error) {
+        console.error('Could not load context usage:', error);
+    }
+}
+
 async function loadChats(searchQuery = null) {
     if (searchQuery === null) {
         searchQuery = document.getElementById('chatSearchInput')?.value || '';
@@ -107,6 +138,7 @@ function startNewChat() {
     if(isGenerating) return;
     if(currentAudio) { currentAudio.pause(); currentAudio = null; }
     currentChatId = null;
+    updateContextGauge(null);
     
     document.querySelectorAll('.chat-item').forEach(item => item.classList.remove('active'));
     
@@ -117,6 +149,7 @@ function startNewChat() {
 async function loadChatHistory(id) {
     if(currentAudio) { currentAudio.pause(); currentAudio = null; }
     currentChatId = id;
+    refreshContextGauge();
 
     document.querySelectorAll('.chat-item').forEach(item => {
         if (item.getAttribute('data-chat-id') === String(id)) {
@@ -861,6 +894,7 @@ async function sendMessage(overridePrompt = null, overrideAction = null, overrid
                                 renderStreamingMessage(targetEl, activeGenerations[streamChatId].fullText, activeGenerations[streamChatId].statusLogs);
                             }
                         }
+                        if (data.context && String(currentChatId) === String(streamChatId)) updateContextGauge(data.context);
                         if (data.title_update) { loadChats(); }
                         if (data.error) { 
                             activeGenerations[streamChatId].statusLogs.push("❌ Error: " + data.error);

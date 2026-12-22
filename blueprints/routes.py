@@ -18,7 +18,7 @@ from langdetect import detect
 import tiktoken
 
 from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
-from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options
+from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options, get_history_limit, normalize_history_limit
 from blueprints.ai_models import generate_tts_audio, tts_engine
 from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content
 from blueprints.comfyui import handle_comfyui_request
@@ -29,7 +29,7 @@ from blueprints.knowledge_base import add_document_to_db, search_knowledge_base,
 from blueprints.archive_service import extract_and_analyze_archive, ARCHIVE_EXTS
 from blueprints.archive_search import ARCHIVE_ANSWER_RULES, build_archive_images_block, build_archive_images_context, build_reference_context, build_reference_note, find_reference_image, search_archive_with_images, strip_archive_media
 from blueprints.profile_manager import get_profiles, get_profile_password_hash, verify_profile_password, set_profile_password, delete_profile, profile_exists, create_profile, get_active_profile_id, set_active_profile, reset_active_profile, use_profile
-from blueprints.ai_context import build_ai_context, build_ollama_options
+from blueprints.ai_context import build_ai_context, build_ollama_options, clear_context_limit, get_model_context_limit, normalize_context_length, resolve_num_ctx
 from blueprints.rss_service import start_rss_service, set_busy_checker, user_ingest, request_scan, get_rss_settings, save_rss_settings, get_last_scan, cleanup_old_items, is_valid_feed_url, build_news_context
 
 main_bp = Blueprint('main', __name__)
@@ -130,9 +130,34 @@ def calculate_comprehensive_tokens(messages, extra_items=None):
     total_tokens += 2
     return total_tokens, breakdown
 
+def fetch_recent_history(conn, chat_id):
+    return conn.execute("""
+        SELECT role, content FROM (
+            SELECT id, role, content, timestamp FROM messages
+            WHERE chat_id = ? ORDER BY timestamp DESC LIMIT ?
+        ) ORDER BY timestamp ASC
+    """, (chat_id, get_history_limit())).fetchall()
+
+def build_history_message(role, content, extra_context=""):
+    if role == "assistant":
+        content = strip_archive_media(content)
+    content += extra_context
+    images = [m.group(2) for m in re.finditer(r'!\[.*?\]\((data:image\/[^;]+;base64,([a-zA-Z0-9+/=]+))\)', content)]
+    content = re.sub(r'!\[.*?\]\(data:image\/[^;]+;base64,[a-zA-Z0-9+/=]+\)', '\n[User Attached Media]\n', content)
+    message = {"role": role, "content": content}
+    if images:
+        message["images"] = images
+    return message
+
+def calculate_num_ctx(input_tokens, num_predict):
+    expected_output_margin = num_predict if num_predict > 0 else 8192
+    raw_needed_ctx = int((input_tokens + expected_output_margin) * 1.15)
+    return resolve_num_ctx(max(8192, ((raw_needed_ctx + 1023) // 1024) * 1024))
+
 def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_predict, num_ctx, action, user_prompt, is_new_chat, files_to_cleanup, active_model, ollama_options=None, keep_alive_param="300s", ai_options=None, title_ai_context=None, archive_media=""):
     global is_system_busy, active_chat_id, active_generation_profile_id, last_completed_notification
     full_output = ""
+    context_tokens = None
     q = task_queues.get(chat_id)
 
     if ollama_options is None:
@@ -144,6 +169,8 @@ def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_pre
         if action == "to pdf":
             response = client.chat(model=active_model, messages=messages_for_ollama, stream=True, options=ollama_options, keep_alive=keep_alive_param)
             for chunk in response:
+                if chunk.get('done') and chunk.get('prompt_eval_count'):
+                    context_tokens = chunk['prompt_eval_count'] + (chunk.get('eval_count') or 0)
                 if not active_streams.get(chat_id, True):
                     full_output += "\n\n*[Process canceled by user]*"
                     break
@@ -163,6 +190,8 @@ def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_pre
         else:
             response = client.chat(model=active_model, messages=messages_for_ollama, stream=True, options=ollama_options, keep_alive=keep_alive_param)
             for chunk in response:
+                if chunk.get('done') and chunk.get('prompt_eval_count'):
+                    context_tokens = chunk['prompt_eval_count'] + (chunk.get('eval_count') or 0)
                 if not active_streams.get(chat_id, True):
                     full_output += "\n\n*[Process canceled by user]*"
                     break
@@ -174,9 +203,16 @@ def _run_generation_task_in_active_profile(chat_id, messages_for_ollama, num_pre
             full_output += archive_media
             if q: q.put(("chunk", archive_media))
 
+        context_size = ollama_options["num_ctx"]
+        if context_tokens and q:
+            q.put(("context", {"used": context_tokens, "total": context_size, "estimated": False}))
+
         if full_output.strip():
             conn = connect_db()
-            conn.execute("INSERT INTO messages (chat_id, role, content, timestamp) VALUES (?, ?, ?, ?)", (chat_id, "assistant", full_output, datetime.now()))
+            conn.execute(
+                "INSERT INTO messages (chat_id, role, content, timestamp, context_tokens, context_size) VALUES (?, ?, ?, ?, ?, ?)",
+                (chat_id, "assistant", full_output, datetime.now(), context_tokens, context_size),
+            )
             
             if is_new_chat:
                 summary_context = f"User request: {user_prompt[:1200]}\n\nAssistant response: {full_output[:1800]}"
@@ -263,6 +299,7 @@ def pull_model():
                 completed = progress.get('completed', 0)
                 total = progress.get('total', 0)
                 yield f"data: {json.dumps({'status': status, 'completed': completed, 'total': total})}\n\n"
+            clear_context_limit(model_name)
             yield f"data: {json.dumps({'status': 'success'})}\n\n"
         except GeneratorExit:
             pass
@@ -270,6 +307,11 @@ def pull_model():
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
             
     return Response(stream_with_context(generate()), mimetype='text/event-stream')
+
+@main_bp.route("/api/models/context", methods=["GET"])
+def model_context():
+    limit = get_model_context_limit(request.args.get("model") or get_setting("default_model"))
+    return jsonify({"success": limit > 0, "limit": limit})
 
 @main_bp.route("/api/models/delete", methods=["POST"])
 def delete_model():
@@ -629,11 +671,18 @@ def manage_settings():
         "timeout_sec",
         "default_model",
         "model_unload_timeout",
+        "context_length",
+        "history_limit_enabled",
+        "history_limit",
         "archive_reader_url"
     ]
     
     if request.method == "POST":
         data = request.json or {}
+        if "context_length" in data:
+            data["context_length"] = normalize_context_length(data["context_length"])
+        if "history_limit" in data:
+            data["history_limit"] = normalize_history_limit(data["history_limit"])
         for k in setting_keys:
             if k in data:
                 set_setting(k, str(data[k]))
@@ -759,12 +808,43 @@ def manage_chat(chat_id):
     conn.close()
     return jsonify({"success": True})
 
+@main_bp.route("/api/chat/<int:chat_id>/context", methods=["GET"])
+def chat_context(chat_id):
+    conn = connect_db()
+    last = conn.execute(
+        "SELECT context_tokens, context_size FROM messages WHERE chat_id = ? ORDER BY timestamp DESC LIMIT 1",
+        (chat_id,),
+    ).fetchone()
+    history = fetch_recent_history(conn, chat_id)
+    conn.close()
+    if not last:
+        return jsonify({"used": 0, "total": 0, "estimated": True})
+
+    configured = normalize_context_length(get_setting("context_length"))
+    if last[0]:
+        total = resolve_num_ctx(last[1]) if configured else last[1]
+        return jsonify({"used": last[0], "total": total, "estimated": False})
+
+    options = get_chat_options()
+    system_prompt = get_setting("system_prompt")
+    if options["useContext"]:
+        system_prompt += "\n" + get_setting("personal_context")
+    messages = [{"role": "system", "content": system_prompt}]
+    messages.extend(build_history_message(role, content) for role, content in history)
+    used, _breakdown = calculate_comprehensive_tokens(messages)
+    total = calculate_num_ctx(used, -1 if options["unlimitedToken"] else 4096)
+    return jsonify({"used": used, "total": total, "estimated": True})
+
 @main_bp.route("/api/message/<int:msg_id>", methods=["DELETE", "PUT"])
 def manage_message(msg_id):
     conn = connect_db()
     if not conn.execute("SELECT 1 FROM messages WHERE id = ?", (msg_id,)).fetchone():
         conn.close()
         return jsonify({"success": False, "error": "Message not found in the active profile."}), 404
+    conn.execute(
+        "UPDATE messages SET context_tokens = NULL, context_size = NULL WHERE chat_id = (SELECT chat_id FROM messages WHERE id = ?)",
+        (msg_id,),
+    )
     if request.method == "DELETE":
         conn.execute("DELETE FROM messages WHERE id = ?", (msg_id,))
     elif request.method == "PUT":
@@ -968,13 +1048,7 @@ def generate_stream():
             c.execute("INSERT INTO messages (chat_id, role, content, timestamp) VALUES (?, ?, ?, ?)", (chat_id, "user", db_prompt, datetime.now()))
             conn.commit()
 
-            c.execute("""
-                SELECT role, content FROM (
-                    SELECT id, role, content, timestamp FROM messages 
-                    WHERE chat_id = ? ORDER BY timestamp DESC LIMIT 10
-                ) ORDER BY timestamp ASC
-            """, (chat_id,))
-            history = c.fetchall()
+            history = fetch_recent_history(conn, chat_id)
             conn.close()
 
             yield f"data: {json.dumps({'chat_id': chat_id})}\n\n"
@@ -1194,21 +1268,8 @@ def generate_stream():
                 messages_for_ollama.append({"role": "system", "content": base_sys.strip()})
 
             for idx, row in enumerate(history):
-                role, content = row[0], row[1]
-                if role == "assistant":
-                    content = strip_archive_media(content)
-                
-                if idx == len(history) - 1: 
-                    content += combined_web_context
-                    
-                imgs = [m.group(2) for m in re.finditer(r'!\[.*?\]\((data:image\/[^;]+;base64,([a-zA-Z0-9+/=]+))\)', content)]
-                content = re.sub(r'!\[.*?\]\(data:image\/[^;]+;base64,[a-zA-Z0-9+/=]+\)', '\n[User Attached Media]\n', content)
-                    
-                msg = {"role": role, "content": content}
-                if imgs: 
-                    msg["images"] = imgs
-                    
-                messages_for_ollama.append(msg)
+                extra_context = combined_web_context if idx == len(history) - 1 else ""
+                messages_for_ollama.append(build_history_message(row[0], row[1], extra_context))
 
             active_model = get_setting("default_model")
 
@@ -1221,15 +1282,14 @@ def generate_stream():
             else:
                 num_predict = 4096
 
-            expected_output_margin = num_predict if num_predict > 0 else 8192
-            raw_needed_ctx = int((actual_input_tokens + expected_output_margin) * 1.15)
-            num_ctx = max(8192, ((raw_needed_ctx + 1023) // 1024) * 1024)
+            num_ctx = calculate_num_ctx(actual_input_tokens, num_predict)
 
             unload_timeout_sec = get_setting("model_unload_timeout") or "300"
             keep_alive_param = f"{unload_timeout_sec}s"
 
             status_text = f"🤖 Scanned: {actual_input_tokens} tokens | Context: {num_ctx} | Predict: {num_predict} | Unload: {keep_alive_param}"
             yield f"data: {json.dumps({'status': status_text})}\n\n"
+            yield f"data: {json.dumps({'context': {'used': actual_input_tokens, 'total': num_ctx, 'estimated': True}})}\n\n"
 
             ollama_options = build_ollama_options(active_ai_options, num_predict=num_predict, num_ctx=num_ctx)
 
@@ -1257,6 +1317,8 @@ def generate_stream():
                         yield f"data: {json.dumps({'status': content})}\n\n"
                     elif msg_type == "chunk":
                         yield f"data: {json.dumps({'chunk': content})}\n\n"
+                    elif msg_type == "context":
+                        yield f"data: {json.dumps({'context': content})}\n\n"
                     elif msg_type == "title_update":
                         yield f"data: {json.dumps({'title_update': content})}\n\n"
                 except queue.Empty:
