@@ -30,6 +30,7 @@ VIDEO_EXTS = {'.mp4', '.avi', '.mov', '.mkv', '.webm'}
 AUDIO_EXTS = {'.mp3', '.wav', '.m4a', '.ogg', '.flac'}
 IMAGE_EXTS = {'.jpg', '.jpeg', '.png', '.webp', '.bmp'}
 TEXT_EXTS  = {'.txt', '.json', '.csv', '.log', '.md', '.py', '.js', '.html', '.css', '.xml', '.yml', '.yaml', '.sh', '.bat', '.php', '.java', '.c', '.cpp', '.h', '.hpp', '.rs', '.go', '.swift', '.kt', '.kts', '.dart', '.ts', '.jsx', '.tsx', '.cs'}
+MODEL_3D_INPUT_EXTS = {'.glb', '.gltf', '.obj', '.stl', '.ply', '.off', '.3mf'}
 DOC_EXTS   = {'.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx'}
 ARCHIVE_EXTS = {'.zip', '.tar', '.gz', '.tgz', '.tar.gz', '.rar'}
 IGNORE_DIRS = ['.git', 'node_modules', 'venv', '__pycache__', 'lib', 'vendor', '.idea', '.vscode', '.next', 'dist', 'build']

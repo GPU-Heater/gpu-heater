@@ -332,10 +332,11 @@ document.getElementById('fileUpload').onchange = function(e) {
     const isImage = file.type.startsWith('image/');
     const isVideo = file.type.startsWith('video/');
     const isAudio = file.type.startsWith('audio/');
-    const isText = file.type.match(/text.*/) || file.name.match(/\.(txt|md|py|js|html|css|json|csv)$/i);
+    const isModel3d = /\.(glb|gltf|obj|stl|ply|off|3mf)$/i.test(file.name);
+    const isText = !isModel3d && (file.type.match(/text.*/) || file.name.match(/\.(txt|md|py|js|html|css|json|csv)$/i));
     const isDoc = file.name.match(/\.(pdf|doc|docx)$/i);
     
-    let icon = isImage ? 'fa-image' : (isVideo ? 'fa-video' : (isAudio ? 'fa-music' : (isDoc ? 'fa-file-pdf' : 'fa-file-alt')));
+    let icon = isImage ? 'fa-image' : (isVideo ? 'fa-video' : (isAudio ? 'fa-music' : (isModel3d ? 'fa-cube' : (isDoc ? 'fa-file-pdf' : 'fa-file-alt'))));
     let type = isImage ? 'image' : (isVideo ? 'video' : (isAudio ? 'audio' : 'text'));
     
     updateActionOptions(type);

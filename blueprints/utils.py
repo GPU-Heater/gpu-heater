@@ -1,14 +1,18 @@
 import os
+import sys
+import json
 import base64
 import re
 import shutil
 import subprocess
 import tempfile
 import time
+import numpy as np
 import requests
 import trafilatura
 from bs4 import BeautifulSoup
 from ddgs import DDGS
+from PIL import Image, ImageDraw
 
 from ollama import Client
 
@@ -248,6 +252,229 @@ def analyze_audio(audio_path):
             print(f"[Audio Analysis Warning]: {e}")
             audio_types = "Audio could not be analyzed."
     return transcribed_text, audio_types
+
+
+RENDER_3D_VERTEX_SHADER = """
+#version 330
+uniform mat4 view;
+uniform mat4 projection;
+in vec3 in_position;
+in vec3 in_color;
+in vec2 in_uv;
+out vec3 v_position;
+out vec3 v_color;
+out vec2 v_uv;
+void main() {
+    vec4 position = view * vec4(in_position, 1.0);
+    v_position = position.xyz;
+    v_color = in_color;
+    v_uv = in_uv;
+    gl_Position = projection * position;
+}
+"""
+
+RENDER_3D_FRAGMENT_SHADER = """
+#version 330
+uniform sampler2D surface;
+in vec3 v_position;
+in vec3 v_color;
+in vec2 v_uv;
+out vec4 fragment;
+void main() {
+    vec3 normal = normalize(cross(dFdx(v_position), dFdy(v_position)));
+    float light = 0.35 + 0.65 * max(dot(normal, normalize(vec3(0.3, 0.5, 1.0))), 0.0);
+    fragment = vec4(v_color * texture(surface, v_uv).rgb * light, 1.0);
+}
+"""
+
+
+def _create_offscreen_context():
+    import moderngl
+
+    if sys.platform.startswith("linux"):
+        try:
+            return moderngl.create_context(standalone=True, backend="egl")
+        except Exception:
+            pass
+    return moderngl.create_context(standalone=True)
+
+
+def _mesh_surface(mesh):
+    corners = len(mesh.faces) * 3
+    uv = np.zeros((corners, 2))
+    image = None
+    visual = mesh.visual
+    if visual.kind == "texture":
+        material = visual.material
+        image = getattr(material, "baseColorTexture", None) or getattr(material, "image", None)
+        if image is not None and visual.uv is not None:
+            uv = np.asarray(visual.uv)[mesh.faces].reshape(-1, 2)
+            factor = getattr(material, "baseColorFactor", None)
+            color = np.array([255, 255, 255]) if factor is None else np.asarray(factor)[:3]
+        else:
+            image = None
+            color = np.asarray(material.main_color)[:3]
+        colors = np.tile(color, (corners, 1))
+    elif visual.kind == "vertex":
+        colors = np.asarray(visual.vertex_colors)[mesh.faces].reshape(-1, 4)[:, :3]
+    else:
+        colors = np.repeat(np.asarray(visual.face_colors)[:, :3], 3, axis=0)
+    return colors / 255.0, uv, image or Image.new("RGB", (1, 1), (255, 255, 255))
+
+
+def _camera_look_at(eye, target, up=(0.0, 1.0, 0.0)):
+    eye = np.asarray(eye, dtype=np.float64)
+    target = np.asarray(target, dtype=np.float64)
+    up = np.asarray(up, dtype=np.float64)
+
+    z = eye - target
+    z /= np.linalg.norm(z)
+    x = np.cross(up, z)
+    if np.linalg.norm(x) < 1e-6:
+        x = np.cross(np.array([0.0, 0.0, 1.0]), z)
+    x /= np.linalg.norm(x)
+    y = np.cross(z, x)
+
+    mat = np.eye(4)
+    mat[:3, 0] = x
+    mat[:3, 1] = y
+    mat[:3, 2] = z
+    mat[:3, 3] = eye
+    return mat
+
+
+def render_contact_sheet(mesh, output_path, cell_size=512):
+    import moderngl
+
+    center = mesh.bounds.mean(axis=0)
+    radius = float(np.linalg.norm(mesh.extents)) * 0.5
+    if not np.isfinite(radius) or radius <= 0:
+        raise ValueError("Model has no visible size.")
+
+    positions = (np.asarray(mesh.triangles).reshape(-1, 3) - center) / radius
+    colors, uv, image = _mesh_surface(mesh)
+    vertices = np.hstack([positions, colors, uv]).astype("f4")
+
+    dist, near, far = 2.7, 0.1, 10.0
+    focal = 1.0 / np.tan(np.radians(45.0) / 2.0)
+    projection = np.array([
+        [focal, 0.0, 0.0, 0.0],
+        [0.0, focal, 0.0, 0.0],
+        [0.0, 0.0, (far + near) / (near - far), 2.0 * far * near / (near - far)],
+        [0.0, 0.0, -1.0, 0.0],
+    ])
+
+    views = [
+        ("Front", (0.0, 0.0, dist), (0.0, 1.0, 0.0)),
+        ("Back", (0.0, 0.0, -dist), (0.0, 1.0, 0.0)),
+        ("Right", (dist, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ("Left", (-dist, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ("Top", (0.0, dist, 0.0), (0.0, 0.0, -1.0)),
+        ("Bottom", (0.0, -dist, 0.0), (0.0, 0.0, 1.0)),
+    ]
+
+    canvas = Image.new("RGB", (cell_size * 3, cell_size * 2), (24, 24, 28))
+    draw = ImageDraw.Draw(canvas)
+    size = (cell_size, cell_size)
+
+    ctx = _create_offscreen_context()
+    try:
+        ctx.gc_mode = "context_gc"
+        ctx.enable_only(moderngl.DEPTH_TEST)
+        program = ctx.program(vertex_shader=RENDER_3D_VERTEX_SHADER, fragment_shader=RENDER_3D_FRAGMENT_SHADER)
+        program["projection"].write(projection.T.astype("f4").tobytes())
+        vao = ctx.vertex_array(program, [(ctx.buffer(vertices.tobytes()), "3f 3f 2f", "in_position", "in_color", "in_uv")])
+
+        image = image.convert("RGB").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        image.thumbnail((4096, 4096))
+        texture = ctx.texture(image.size, 3, image.tobytes(), alignment=1)
+        texture.build_mipmaps()
+        texture.use()
+
+        samples = min(4, ctx.max_samples)
+        target = ctx.framebuffer(ctx.renderbuffer(size, 4, samples=samples), ctx.depth_renderbuffer(size, samples=samples))
+        resolved = ctx.simple_framebuffer(size)
+
+        for index, (label, eye, up) in enumerate(views):
+            px, py = (index % 3) * cell_size, (index // 3) * cell_size
+            view = np.linalg.inv(_camera_look_at(eye, (0.0, 0.0, 0.0), up))
+            program["view"].write(view.T.astype("f4").tobytes())
+            target.use()
+            target.clear(1.0, 1.0, 1.0, 1.0)
+            vao.render()
+            ctx.copy_framebuffer(resolved, target)
+            img = Image.frombytes("RGB", size, resolved.read(components=3, alignment=1))
+            canvas.paste(img.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (px, py))
+            draw.rectangle([px + 8, py + 8, px + 115, py + 32], fill=(0, 0, 0))
+            draw.text((px + 16, py + 14), label, fill=(240, 240, 240))
+    finally:
+        ctx.gc()
+        ctx.release()
+
+    canvas.save(output_path, format="PNG")
+    return output_path
+
+
+def analyze_and_render(file_path, output_image_path):
+    import trimesh
+
+    mesh = trimesh.load(file_path, force="mesh")
+    if mesh.is_empty or not len(mesh.faces):
+        return {"error": "Model is empty or not readable."}
+
+    solid = mesh.copy()
+    solid.merge_vertices(merge_tex=True, merge_norm=True)
+
+    bounds = mesh.bounds
+    dims = mesh.extents
+    is_watertight = bool(solid.is_watertight)
+
+    report = {
+        "file": os.path.basename(file_path),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "dimensions_xyz": {
+            "width_x": round(float(dims[0]), 3),
+            "height_y": round(float(dims[1]), 3),
+            "depth_z": round(float(dims[2]), 3),
+        },
+        "border_box_min": [round(float(v), 3) for v in bounds[0]],
+        "border_box_max": [round(float(v), 3) for v in bounds[1]],
+        "surface": round(float(mesh.area), 3),
+        "centroid": [round(float(v), 3) for v in mesh.centroid],
+        "watertight": is_watertight,
+        "winding_consistent": bool(solid.is_winding_consistent),
+        "euler_count": int(solid.euler_number),
+        "body_count": int(solid.body_count),
+        "volume": round(float(solid.volume), 3) if is_watertight else None,
+        "render": None,
+    }
+
+    if not is_watertight:
+        report["warning"] = "Model is not watertight."
+    try:
+        render_contact_sheet(mesh, output_image_path)
+        report["render"] = output_image_path
+    except Exception as e:
+        report["render_warning"] = f"Render photo not generated: {e}"
+
+    return report
+
+
+def analyze_3d_model(file_path, filename, output_image_path):
+    try:
+        report = analyze_and_render(file_path, output_image_path)
+    except Exception as e:
+        print(f"[3D Analysis Warning]: {e}")
+        report = {"error": f"3D model could not be analyzed: {e}"}
+
+    render_path = report.pop("render", None)
+    report["file"] = filename
+    text = f"\n\n--- 3D Model: {filename} ---\n[Geometry Analysis] (lengths are in the file's own units)\n"
+    text += json.dumps(report, indent=2, ensure_ascii=False)
+    if render_path:
+        text += "\n[Render] An attached image shows this model in six labeled views: Front, Back, Right, Left, Top, Bottom."
+    return text, render_path
 
 
 def cleanup_files(file_list):

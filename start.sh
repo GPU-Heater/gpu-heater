@@ -168,7 +168,7 @@ fi
 
 echo -e "${CYAN}Starting GPU-Heater...${RESET}"
 
-if ! ./venv/bin/python -c "import flask, transformers, chromadb, huggingface_hub, sentence_transformers, accelerate" >/dev/null 2>&1; then
+if ! ./venv/bin/python -c "import flask, transformers, chromadb, huggingface_hub, sentence_transformers, accelerate, trimesh, moderngl" >/dev/null 2>&1; then
     echo -e "${YELLOW}Installing missing Python packages...${RESET}"
     ./venv/bin/pip install -r requirements.txt
 fi

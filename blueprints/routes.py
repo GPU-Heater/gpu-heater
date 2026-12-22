@@ -17,10 +17,10 @@ from flask import Blueprint, request, jsonify, render_template, Response, stream
 from langdetect import detect
 import tiktoken
 
-from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
+from blueprints.config import VIDEO_EXTS, AUDIO_EXTS, IMAGE_EXTS, DOC_EXTS, TEXT_EXTS, MODEL_3D_INPUT_EXTS, get_upload_folder, get_voices_folder, get_generated_audio_folder, get_generated_docs_folder, get_generated_media_folder
 from blueprints.database import get_setting, set_setting, connect_db, init_db, get_chat_options, set_chat_options, get_history_limit, normalize_history_limit
 from blueprints.ai_models import generate_tts_audio, tts_engine
-from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content
+from blueprints.utils import get_ollama_client, extract_and_save_context, search_duckduckgo, generate_chat_title, process_video, describe_video_with_ollama, merge_video_analysis, analyze_audio, analyze_3d_model, encode_image_to_base64, cleanup_files, clean_markdown_for_tts, extract_urls, scrape_webpage_content
 from blueprints.comfyui import handle_comfyui_request
 from blueprints.doc_parser import parse_document
 from blueprints.prompt_manager import encode_for_vision
@@ -1004,6 +1004,15 @@ def generate_stream():
                 elif ext in IMAGE_EXTS:
                     yield f"data: {json.dumps({'status': '🖼️ Buffering image...'})}\n\n"
                     base64_images.append(encode_image_to_base64(fp))
+
+                elif ext in MODEL_3D_INPUT_EXTS:
+                    yield f"data: {json.dumps({'status': '🧊 Analyzing 3D model...'})}\n\n"
+                    render_path = fp + ".render.png"
+                    files_to_cleanup.append(render_path)
+                    model_text, model_render = analyze_3d_model(fp, filename, render_path)
+                    file_text_content += model_text
+                    if model_render:
+                        base64_images.append(encode_image_to_base64(model_render))
 
                 elif any(fp.lower().endswith(a_ext) for a_ext in ARCHIVE_EXTS):
                     yield f"data: {json.dumps({'status': '📦 Unpacking archive and analyzing structure...'})}\n\n"

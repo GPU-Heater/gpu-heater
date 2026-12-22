@@ -169,7 +169,7 @@ echo.
 :RunApp
 echo %CYAN%Starting GPU-Heater...%RESET%
 
-.\venv\Scripts\python.exe -c "import flask, transformers, chromadb, huggingface_hub, sentence_transformers, accelerate" >NUL 2>&1
+.\venv\Scripts\python.exe -c "import flask, transformers, chromadb, huggingface_hub, sentence_transformers, accelerate, trimesh, moderngl" >NUL 2>&1
 if errorlevel 1 (
     echo %YELLOW%Installing missing Python packages...%RESET%
     .\venv\Scripts\pip.exe install -r requirements.txt
