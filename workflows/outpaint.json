@@ -14,7 +14,7 @@
     "inputs": {
       "filename_prefix": "outpaint",
       "images": [
-        "110:65",
+        "110:157:158",
         0
       ]
     },
@@ -131,8 +131,8 @@
   },
   "110:58": {
     "inputs": {
-      "seed": 577428918896652,
-      "steps": 20,
+      "seed": 556519562197654,
+      "steps": 12,
       "cfg": 1,
       "sampler_name": "euler",
       "scheduler": "normal",
@@ -181,13 +181,25 @@
   },
   "110:75": {
     "inputs": {
-      "left": 0,
-      "top": 0,
-      "right": 0,
-      "bottom": 0,
+      "left": [
+        "110:148:144",
+        1
+      ],
+      "top": [
+        "110:148:145",
+        1
+      ],
+      "right": [
+        "110:148:146",
+        1
+      ],
+      "bottom": [
+        "110:148:147",
+        1
+      ],
       "feathering": 40,
       "image": [
-        "17",
+        "110:148:139",
         0
       ]
     },
@@ -237,6 +249,336 @@
       "title": "Load CLIP (Dual)",
       "cnr_id": "comfy-core",
       "ver": "0.3.59"
+    }
+  },
+  "110:148:139": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "megapixels": 1,
+      "resolution_steps": 1,
+      "image": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "ImageScaleToTotalPixels",
+    "_meta": {
+      "title": "Scale Image to Total Pixels"
+    }
+  },
+  "110:148:140": {
+    "inputs": {
+      "image": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "GetImageSize",
+    "_meta": {
+      "title": "Get Image Size"
+    }
+  },
+  "110:148:141": {
+    "inputs": {
+      "expression": "a / b",
+      "values.a": [
+        "110:148:140",
+        0
+      ],
+      "values.b": [
+        "110:148:142",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:148:142": {
+    "inputs": {
+      "value": 1024
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:148:143": {
+    "inputs": {
+      "expression": "a / b",
+      "values.a": [
+        "110:148:140",
+        1
+      ],
+      "values.b": [
+        "110:148:142",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:148:144": {
+    "inputs": {
+      "expression": "a / b",
+      "values.a": [
+        "110:148:151",
+        0
+      ],
+      "values.b": [
+        "110:148:141",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:148:145": {
+    "inputs": {
+      "expression": "a / b",
+      "values.a": [
+        "110:148:152",
+        0
+      ],
+      "values.b": [
+        "110:148:143",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:148:146": {
+    "inputs": {
+      "expression": "a / b",
+      "values.a": [
+        "110:148:153",
+        0
+      ],
+      "values.b": [
+        "110:148:141",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:148:147": {
+    "inputs": {
+      "expression": "a / b",
+      "values.a": [
+        "110:148:154",
+        0
+      ],
+      "values.b": [
+        "110:148:143",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:148:151": {
+    "inputs": {
+      "value": 0
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:148:152": {
+    "inputs": {
+      "value": 0
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:148:153": {
+    "inputs": {
+      "value": 0
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:148:154": {
+    "inputs": {
+      "value": 0
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:157:156": {
+    "inputs": {
+      "image": [
+        "110:65",
+        0
+      ]
+    },
+    "class_type": "GetImageSize",
+    "_meta": {
+      "title": "Get Image Size"
+    }
+  },
+  "110:157:158": {
+    "inputs": {
+      "upscale_method": "lanczos",
+      "width": [
+        "110:157:159",
+        1
+      ],
+      "height": [
+        "110:157:161",
+        1
+      ],
+      "crop": "disabled",
+      "image": [
+        "110:65",
+        0
+      ]
+    },
+    "class_type": "ImageScale",
+    "_meta": {
+      "title": "Upscale Image"
+    }
+  },
+  "110:157:159": {
+    "inputs": {
+      "expression": "(a + c + d ) * b",
+      "values.a": [
+        "110:157:156",
+        0
+      ],
+      "values.b": [
+        "110:157:163",
+        0
+      ],
+      "values.c": [
+        "110:157:167",
+        0
+      ],
+      "values.d": [
+        "110:157:168",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:157:161": {
+    "inputs": {
+      "expression": "(a + c + d ) * b",
+      "values.a": [
+        "110:157:156",
+        1
+      ],
+      "values.b": [
+        "110:157:164",
+        0
+      ],
+      "values.c": [
+        "110:157:165",
+        0
+      ],
+      "values.d": [
+        "110:157:166",
+        0
+      ]
+    },
+    "class_type": "ComfyMathExpression",
+    "_meta": {
+      "title": "Math Expression"
+    }
+  },
+  "110:157:163": {
+    "inputs": {
+      "value": [
+        "110:148:141",
+        0
+      ]
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Float"
+    }
+  },
+  "110:157:164": {
+    "inputs": {
+      "value": [
+        "110:148:143",
+        0
+      ]
+    },
+    "class_type": "PrimitiveFloat",
+    "_meta": {
+      "title": "Float"
+    }
+  },
+  "110:157:165": {
+    "inputs": {
+      "value": [
+        "110:148:145",
+        1
+      ]
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:157:166": {
+    "inputs": {
+      "value": [
+        "110:148:147",
+        1
+      ]
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:157:167": {
+    "inputs": {
+      "value": [
+        "110:148:144",
+        1
+      ]
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
+    }
+  },
+  "110:157:168": {
+    "inputs": {
+      "value": [
+        "110:148:146",
+        1
+      ]
+    },
+    "class_type": "PrimitiveInt",
+    "_meta": {
+      "title": "Int"
     }
   }
 }
